@@ -1,0 +1,1044 @@
+[
+  {
+    "idealistic_query": "SELECT\n  country_name,\n  RANK() OVER (PARTITION BY country_name ORDER BY annual_patronage DESC, airport_name) AS patronage_rank,\n  airport_name,\n  iata_code,\n  annual_patronage\nFROM airport_hubs\nWHERE\n  NOT airport_name IS NULL\n  AND NOT country_name IS NULL\n  AND NOT annual_patronage IS NULL\nORDER BY\n  country_name,\n  patronage_rank\nLIMIT 100",
+    "golden_query": "WITH all_hubs AS (\n  SELECT\n    AirportName AS airport_name,\n    IataCode AS iata_code,\n    Country AS country_name,\n    CAST(AnnualPassengerTraffic AS BIGINT) AS annual_patronage\n  FROM SkyTeamAirportHubs\n  WHERE\n    NOT AirportName IS NULL\n    AND NOT Country IS NULL\n    AND NOT AnnualPassengerTraffic IS NULL\n  UNION ALL\n  SELECT\n    airport_name,\n    iata_code,\n    country AS country_name,\n    CAST(annual_patronage AS BIGINT) AS annual_patronage\n  FROM airport_information\n  WHERE\n    NOT airport_name IS NULL AND NOT country IS NULL AND NOT annual_patronage IS NULL\n  UNION ALL\n  SELECT\n    AirportName AS airport_name,\n    IataCode AS iata_code,\n    CountryName AS country_name,\n    CAST(AnnualPatronage AS BIGINT) AS annual_patronage\n  FROM AirportDetails\n  WHERE\n    NOT AirportName IS NULL\n    AND NOT CountryName IS NULL\n    AND NOT AnnualPatronage IS NULL\n  UNION ALL\n  SELECT\n    airport_name,\n    iata_code,\n    country AS country_name,\n    CAST(annual_patronage AS BIGINT) AS annual_patronage\n  FROM oneworld_airport_details\n  WHERE\n    NOT airport_name IS NULL AND NOT country IS NULL AND NOT annual_patronage IS NULL\n  UNION ALL\n  SELECT\n    Airport_Name AS airport_name,\n    Iata_Code AS iata_code,\n    Country_Name AS country_name,\n    CAST(Annual_Patronage AS BIGINT) AS annual_patronage\n  FROM Cargo_Airline_Airport_Details\n  WHERE\n    NOT Airport_Name IS NULL\n    AND NOT Country_Name IS NULL\n    AND NOT Annual_Patronage IS NULL\n  UNION ALL\n  SELECT\n    AirportName AS airport_name,\n    IataCode AS iata_code,\n    Country AS country_name,\n    CAST(AnnualPatronage AS BIGINT) AS annual_patronage\n  FROM AirportInformation\n  WHERE\n    NOT AirportName IS NULL AND NOT Country IS NULL AND NOT AnnualPatronage IS NULL\n  UNION ALL\n  SELECT\n    AirportName AS airport_name,\n    IataCode AS iata_code,\n    Country AS country_name,\n    CAST(AnnualPatronage AS BIGINT) AS annual_patronage\n  FROM AirportScheduledDestinations\n  WHERE\n    NOT AirportName IS NULL AND NOT Country IS NULL AND NOT AnnualPatronage IS NULL\n  UNION ALL\n  SELECT\n    AirportName AS airport_name,\n    IataCode AS iata_code,\n    Country AS country_name,\n    CAST(AnnualPassengerTraffic AS BIGINT) AS annual_patronage\n  FROM ScheduledServiceDestinations\n  WHERE\n    NOT AirportName IS NULL\n    AND NOT Country IS NULL\n    AND NOT AnnualPassengerTraffic IS NULL\n  UNION ALL\n  SELECT\n    AirportName AS airport_name,\n    IataCode AS iata_code,\n    Country AS country_name,\n    CAST(AnnualPatronage AS BIGINT) AS annual_patronage\n  FROM ScheduledServiceDestination\n  WHERE\n    NOT AirportName IS NULL AND NOT Country IS NULL AND NOT AnnualPatronage IS NULL\n  UNION ALL\n  SELECT\n    AIRPORT_NAME AS airport_name,\n    IATA_CODE AS iata_code,\n    COUNTRY AS country_name,\n    CAST(ANNUAL_PATRONAGE AS BIGINT) AS annual_patronage\n  FROM AIRPORT_SCHEDULED_DESTINATIONS\n  WHERE\n    NOT AIRPORT_NAME IS NULL AND NOT COUNTRY IS NULL AND NOT ANNUAL_PATRONAGE IS NULL\n  UNION ALL\n  SELECT\n    AIRPORT_NAME AS airport_name,\n    IATA_CODE AS iata_code,\n    COUNTRY AS country_name,\n    CAST(ANNUAL_PATRONAGE AS BIGINT) AS annual_patronage\n  FROM AIRPORT_SERVICE_DESTINATIONS\n  WHERE\n    NOT AIRPORT_NAME IS NULL AND NOT COUNTRY IS NULL AND NOT ANNUAL_PATRONAGE IS NULL\n  UNION ALL\n  SELECT\n    AIRPORT_NAME AS airport_name,\n    IATA_CODE AS iata_code,\n    COUNTRY AS country_name,\n    CAST(ANNUAL_PATRONAGE AS BIGINT) AS annual_patronage\n  FROM AIRPORT_SERVICE_DESTINATIONS_01\n  WHERE\n    NOT AIRPORT_NAME IS NULL AND NOT COUNTRY IS NULL AND NOT ANNUAL_PATRONAGE IS NULL\n), deduped_hubs AS (\n  SELECT\n    airport_name,\n    iata_code,\n    country_name,\n    annual_patronage\n  FROM (\n    SELECT\n      *,\n      ROW_NUMBER() OVER (\n        PARTITION BY COALESCE(iata_code, airport_name || '|' || country_name)\n        ORDER BY annual_patronage DESC, airport_name\n      ) AS dedupe_rank\n    FROM all_hubs\n  ) AS s\n  WHERE\n    dedupe_rank = 1\n), ranked_hubs AS (\n  SELECT\n    country_name,\n    airport_name,\n    iata_code,\n    annual_patronage,\n    RANK() OVER (PARTITION BY country_name ORDER BY annual_patronage DESC, airport_name) AS patronage_rank\n  FROM deduped_hubs\n)\nSELECT\n  country_name,\n  patronage_rank,\n  airport_name,\n  iata_code,\n  annual_patronage\nFROM ranked_hubs\nORDER BY\n  country_name,\n  patronage_rank\nLIMIT 100",
+    "difficulty": "hard",
+    "difficulty_tags": [
+      "misnaming",
+      "vertical_table_mismatch",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "airport_information",
+      "AIRPORT_SCHEDULED_DESTINATIONS",
+      "AIRPORT_SERVICE_DESTINATIONS",
+      "AIRPORT_SERVICE_DESTINATIONS_01",
+      "AirportDetails",
+      "AirportInformation",
+      "AirportScheduledDestinations",
+      "Cargo_Airline_Airport_Details",
+      "oneworld_airport_details",
+      "ScheduledServiceDestination",
+      "ScheduledServiceDestinations",
+      "SkyTeamAirportHubs"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  country,\n  SUM(CASE WHEN organization_type = 'regulator' THEN 1 ELSE 0 END) AS regulator_count,\n  SUM(CASE WHEN organization_type = 'standards body' THEN 1 ELSE 0 END) AS standards_body_count\nFROM organizations\nWHERE\n  NOT country IS NULL\nGROUP BY\n  country\nHAVING\n  SUM(CASE WHEN organization_type = 'regulator' THEN 1 ELSE 0 END) >= 1\n  AND SUM(CASE WHEN organization_type = 'standards body' THEN 1 ELSE 0 END) >= 1\nORDER BY\n  country",
+    "golden_query": "WITH regulator_counts AS (\n  SELECT\n    country,\n    COUNT(DISTINCT authority_name) AS regulator_count\n  FROM (\n    SELECT\n      COUNTRY_OF_OPERATION AS country,\n      AUTHORITY_NAME AS authority_name\n    FROM REGULATORY_AUTHORITIES\n    WHERE\n      NOT COUNTRY_OF_OPERATION IS NULL AND NOT AUTHORITY_NAME IS NULL\n    UNION ALL\n    SELECT\n      CountryOfOperation AS country,\n      AuthorityName AS authority_name\n    FROM RailwayAuthority\n    WHERE\n      NOT CountryOfOperation IS NULL AND NOT AuthorityName IS NULL\n  ) AS regulators\n  GROUP BY\n    country\n), standards_body_counts AS (\n  SELECT\n    Country_Of_Origin AS country,\n    COUNT(DISTINCT Agency_Name) AS standards_body_count\n  FROM International_Standards_Agencies\n  WHERE\n    NOT Country_Of_Origin IS NULL AND NOT Agency_Name IS NULL\n  GROUP BY\n    Country_Of_Origin\n)\nSELECT\n  regulator_counts.country AS country,\n  regulator_counts.regulator_count AS regulator_count,\n  standards_body_counts.standards_body_count AS standards_body_count\nFROM regulator_counts\nJOIN standards_body_counts\n  ON regulator_counts.country = standards_body_counts.country\nORDER BY\n  country",
+    "difficulty": "easy",
+    "difficulty_tags": [
+      "misnaming",
+      "vertical_table_mismatch",
+      "incorrect_filter_condition"
+    ],
+    "required_tables": [
+      "International_Standards_Agencies",
+      "RailwayAuthority",
+      "REGULATORY_AUTHORITIES"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  country,\n  service_status,\n  COUNT(DISTINCT destination_id) AS destination_count\nFROM services\nWHERE\n  is_scheduled = TRUE AND NOT country IS NULL AND NOT service_status IS NULL\nGROUP BY\n  country,\n  service_status\nORDER BY\n  country,\n  service_status",
+    "golden_query": "WITH unified_destinations AS (\n  SELECT\n    AirportName AS airport_name,\n    Country AS country,\n    DestinationAirport AS scheduled_destination,\n    OperationalStatus AS operational_status\n  FROM ScheduledServiceDestination\n  UNION ALL\n  SELECT\n    AirportName AS airport_name,\n    Country AS country,\n    ScheduledDestination AS scheduled_destination,\n    OperationalStatus AS operational_status\n  FROM ScheduledServiceDestinations\n  UNION ALL\n  SELECT\n    AIRPORT_NAME AS airport_name,\n    COUNTRY AS country,\n    SCHEDULED_DESTINATION AS scheduled_destination,\n    OPERATIONAL_STATUS AS operational_status\n  FROM AIRPORT_SERVICE_DESTINATIONS\n  UNION ALL\n  SELECT\n    AIRPORT_NAME AS airport_name,\n    COUNTRY AS country,\n    SCHEDULED_DESTINATION AS scheduled_destination,\n    OPERATIONAL_STATUS AS operational_status\n  FROM AIRPORT_SCHEDULED_DESTINATIONS\n  UNION ALL\n  SELECT\n    AirportName AS airport_name,\n    Country AS country,\n    ScheduledDestination AS scheduled_destination,\n    OperationalStatus AS operational_status\n  FROM AirportScheduledDestinations\n  UNION ALL\n  SELECT\n    AIRPORT_NAME AS airport_name,\n    COUNTRY AS country,\n    DESTINATION AS scheduled_destination,\n    USAGE_STATUS AS operational_status\n  FROM AIRPORT_SERVICE_DESTINATIONS_01\n), unique_destinations AS (\n  SELECT DISTINCT\n    country,\n    scheduled_destination,\n    CASE WHEN LOWER(operational_status) = 'in use' THEN 'active' ELSE 'inactive' END AS service_status\n  FROM unified_destinations\n  WHERE\n    NOT country IS NULL\n    AND NOT scheduled_destination IS NULL\n    AND NOT operational_status IS NULL\n)\nSELECT\n  country,\n  service_status,\n  COUNT(*) AS destination_count\nFROM unique_destinations\nGROUP BY\n  country,\n  service_status\nORDER BY\n  country,\n  service_status",
+    "difficulty": "medium",
+    "difficulty_tags": [
+      "misnaming",
+      "vertical_table_mismatch",
+      "missing_computation",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "AIRPORT_SCHEDULED_DESTINATIONS",
+      "AIRPORT_SERVICE_DESTINATIONS",
+      "AIRPORT_SERVICE_DESTINATIONS_01",
+      "AirportScheduledDestinations",
+      "ScheduledServiceDestination",
+      "ScheduledServiceDestinations"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  asset_group,\n  asset_name,\n  asset_description,\n  asset_type,\n  country,\n  place_name,\n  organization_name,\n  start_date\nFROM maritime_assets\nWHERE\n  asset_group IN ('registered_ship', 'home_port', 'vessel_class')\n  AND NOT asset_name IS NULL\n  AND NOT country IS NULL\nORDER BY\n  asset_group,\n  asset_name\nLIMIT 100",
+    "golden_query": "WITH ship_assets_raw AS (\n  SELECT\n    'registered_ship' AS asset_group,\n    ShipName AS asset_name,\n    ShipDescription AS asset_description,\n    ShipType AS asset_type,\n    CountryOfRegistry AS country,\n    PortOfRegistry AS place_name,\n    ShipManufacturer AS organization_name,\n    ServiceEntryDate AS start_date\n  FROM RegisteredShips_01\n  UNION ALL\n  SELECT\n    'registered_ship',\n    ship_name,\n    ship_description,\n    ship_type,\n    country_of_registry,\n    port_of_registry,\n    shipbuilder,\n    service_entry_date\n  FROM registered_ships_01\n  UNION ALL\n  SELECT\n    'registered_ship',\n    Ship_Name,\n    Ship_Description,\n    Ship_Type,\n    Country_Of_Registry,\n    Port_Of_Registry,\n    Shipbuilder,\n    Service_Entry_Date\n  FROM Registered_Ships\n  UNION ALL\n  SELECT\n    'registered_ship',\n    ShipName,\n    ShipDescription,\n    ShipType,\n    CountryOfRegistry,\n    PortOfRegistry,\n    ShipManufacturer,\n    ServiceEntryDate\n  FROM RegisteredShips_02\n  UNION ALL\n  SELECT\n    'registered_ship',\n    Ship_Name,\n    Ship_Description,\n    Ship_Type,\n    Country_Of_Registry,\n    Port_Of_Registry,\n    Shipbuilder,\n    Service_Entry_Date\n  FROM Registered_Ships_Details\n  UNION ALL\n  SELECT\n    'registered_ship',\n    ShipName,\n    ShipDescription,\n    ShipType,\n    CountryOfRegistry,\n    PortOfRegistry,\n    ShipManufacturer,\n    ServiceEntryDate\n  FROM RegisteredShips\n  UNION ALL\n  SELECT\n    'registered_ship',\n    SHIP_NAME,\n    SHIP_DESCRIPTION,\n    SHIP_TYPE,\n    COUNTRY_OF_REGISTRY,\n    PORT_OF_REGISTRY,\n    SHIP_MANUFACTURER,\n    SERVICE_ENTRY_DATE\n  FROM REGISTERED_SHIPS_DETAILS_01\n), ship_assets AS (\n  SELECT\n    asset_group,\n    asset_name,\n    MIN(asset_description) AS asset_description,\n    MIN(asset_type) AS asset_type,\n    country,\n    MIN(place_name) AS place_name,\n    MIN(organization_name) AS organization_name,\n    MIN(start_date) AS start_date\n  FROM ship_assets_raw\n  WHERE\n    NOT asset_name IS NULL AND NOT country IS NULL\n  GROUP BY\n    asset_group,\n    asset_name,\n    country\n), port_assets_raw AS (\n  SELECT\n    'home_port' AS asset_group,\n    PortName AS asset_name,\n    PortDescription AS asset_description,\n    PortType AS asset_type,\n    Country AS country,\n    AdministrativeEntity AS place_name,\n    CAST(NULL AS TEXT) AS organization_name,\n    CAST(NULL AS TEXT) AS start_date\n  FROM SwedishHeritageShipHomePorts\n  UNION ALL\n  SELECT\n    'home_port',\n    PORT_NAME,\n    PORT_DESCRIPTION,\n    COALESCE(PORT_CATEGORY, INSTANCE_TYPE),\n    COUNTRY,\n    ADMINISTRATIVE_ENTITY,\n    CAST(NULL AS TEXT),\n    CAST(NULL AS TEXT)\n  FROM LIFEBOAT_HOME_PORT_REGISTRY\n), port_assets AS (\n  SELECT\n    asset_group,\n    asset_name,\n    MIN(asset_description) AS asset_description,\n    MIN(asset_type) AS asset_type,\n    country,\n    MIN(place_name) AS place_name,\n    CAST(NULL AS TEXT) AS organization_name,\n    CAST(NULL AS TEXT) AS start_date\n  FROM port_assets_raw\n  WHERE\n    NOT asset_name IS NULL AND NOT country IS NULL\n  GROUP BY\n    asset_group,\n    asset_name,\n    country\n), class_assets_raw AS (\n  SELECT\n    'vessel_class' AS asset_group,\n    ClassName AS asset_name,\n    ClassDescription AS asset_description,\n    VesselType AS asset_type,\n    OriginCountry AS country,\n    CAST(NULL AS TEXT) AS place_name,\n    OperatingNavy AS organization_name,\n    ServiceEntryDate AS start_date\n  FROM NavalVesselClasses_02\n  UNION ALL\n  SELECT\n    'vessel_class',\n    VesselClassName,\n    VesselClassDescription,\n    COALESCE(VesselSubclass, VesselType),\n    OriginCountry,\n    CAST(NULL AS TEXT),\n    OperatingNavy,\n    ServiceEntryDate\n  FROM NavalVesselClasses\n  UNION ALL\n  SELECT\n    'vessel_class',\n    class_name,\n    class_description,\n    COALESCE(subclass_type, classification_type),\n    origin_country,\n    CAST(NULL AS TEXT),\n    operating_navy,\n    service_entry_date\n  FROM naval_vessel_classes_01\n  UNION ALL\n  SELECT\n    'vessel_class',\n    VesselClassName,\n    VesselDescription,\n    COALESCE(VesselSubclass, VesselType),\n    CountryOfOrigin,\n    CAST(NULL AS TEXT),\n    OperatingNavy,\n    CAST(NULL AS TEXT)\n  FROM NavalVesselClasses_01\n  UNION ALL\n  SELECT\n    'vessel_class',\n    VESSEL_CLASS_NAME,\n    VESSEL_DESCRIPTION,\n    COALESCE(VESSEL_SUBCLASS, VESSEL_TYPE),\n    ORIGIN_COUNTRY,\n    CAST(NULL AS TEXT),\n    OPERATING_NAVY,\n    CAST(NULL AS TEXT)\n  FROM NAVAL_VESSEL_CLASSES\n), class_assets AS (\n  SELECT\n    asset_group,\n    asset_name,\n    MIN(asset_description) AS asset_description,\n    MIN(asset_type) AS asset_type,\n    country,\n    CAST(NULL AS TEXT) AS place_name,\n    MIN(organization_name) AS organization_name,\n    MIN(start_date) AS start_date\n  FROM class_assets_raw\n  WHERE\n    NOT asset_name IS NULL AND NOT country IS NULL\n  GROUP BY\n    asset_group,\n    asset_name,\n    country\n)\nSELECT\n  asset_group,\n  asset_name,\n  asset_description,\n  asset_type,\n  country,\n  place_name,\n  organization_name,\n  start_date\nFROM (\n  SELECT\n    *\n  FROM ship_assets\n  UNION ALL\n  SELECT\n    *\n  FROM port_assets\n  UNION ALL\n  SELECT\n    *\n  FROM class_assets\n) AS combined_assets\nORDER BY\n  asset_group,\n  asset_name\nLIMIT 100",
+    "difficulty": "hard",
+    "difficulty_tags": [
+      "misnaming",
+      "column_mismatch",
+      "vertical_table_mismatch",
+      "missing_computation"
+    ],
+    "required_tables": [
+      "LIFEBOAT_HOME_PORT_REGISTRY",
+      "NAVAL_VESSEL_CLASSES",
+      "naval_vessel_classes_01",
+      "NavalVesselClasses",
+      "NavalVesselClasses_01",
+      "NavalVesselClasses_02",
+      "Registered_Ships",
+      "registered_ships_01",
+      "Registered_Ships_Details",
+      "REGISTERED_SHIPS_DETAILS_01",
+      "RegisteredShips",
+      "RegisteredShips_01",
+      "RegisteredShips_02",
+      "SwedishHeritageShipHomePorts"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  organization_name,\n  SUM(CASE WHEN listing_type = 'airline' THEN 1 ELSE 0 END) AS airline_listings,\n  SUM(CASE WHEN listing_type = 'operator' THEN 1 ELSE 0 END) AS operator_listings\nFROM organization_listings\nWHERE\n  NOT organization_name IS NULL\nGROUP BY\n  organization_name\nHAVING\n  SUM(CASE WHEN listing_type = 'airline' THEN 1 ELSE 0 END) > 0\n  AND SUM(CASE WHEN listing_type = 'operator' THEN 1 ELSE 0 END) > 0\nORDER BY\n  organization_name",
+    "golden_query": "WITH airline_entities AS (\n  SELECT\n    LOWER(AirlineName) AS org_key,\n    AirlineName AS org_name,\n    'fleet_ops' AS src\n  FROM AirlineFleetAndOperations\n  WHERE\n    NOT AirlineName IS NULL\n    AND NOT EntityType IS NULL\n    AND LOWER(EntityType) LIKE '%airline%'\n  UNION ALL\n  SELECT\n    LOWER(Airline_Name) AS org_key,\n    Airline_Name AS org_name,\n    'operators' AS src\n  FROM Airline_Operators\n  WHERE\n    NOT Airline_Name IS NULL\n    AND NOT Entity_Type IS NULL\n    AND LOWER(Entity_Type) LIKE '%airline%'\n  UNION ALL\n  SELECT\n    LOWER(AirlineName) AS org_key,\n    AirlineName AS org_name,\n    'a300_ops' AS src\n  FROM AirlinesOperatingAirbusA300\n  WHERE\n    NOT AirlineName IS NULL\n    AND NOT EntityType IS NULL\n    AND LOWER(EntityType) LIKE '%airline%'\n  UNION ALL\n  SELECT\n    LOWER(Airline_Name) AS org_key,\n    Airline_Name AS org_name,\n    'ops_01' AS src\n  FROM Airline_Operations_01\n  WHERE\n    NOT Airline_Name IS NULL\n    AND NOT Entity_Type IS NULL\n    AND LOWER(Entity_Type) LIKE '%airline%'\n  UNION ALL\n  SELECT\n    LOWER(AirlineName) AS org_key,\n    AirlineName AS org_name,\n    'history' AS src\n  FROM AirlineOperationsAndHistory\n  WHERE\n    NOT AirlineName IS NULL\n    AND NOT EntityType IS NULL\n    AND LOWER(EntityType) LIKE '%airline%'\n  UNION ALL\n  SELECT\n    LOWER(AIRLINE_NAME) AS org_key,\n    AIRLINE_NAME AS org_name,\n    'ops_allcaps' AS src\n  FROM AIRLINE_OPERATIONS\n  WHERE\n    NOT AIRLINE_NAME IS NULL\n    AND NOT ENTITY_TYPE IS NULL\n    AND LOWER(ENTITY_TYPE) LIKE '%airline%'\n  UNION ALL\n  SELECT\n    LOWER(AirlineName) AS org_key,\n    AirlineName AS org_name,\n    'ops' AS src\n  FROM AirlineOperations\n  WHERE\n    NOT AirlineName IS NULL\n    AND NOT EntityType IS NULL\n    AND LOWER(EntityType) LIKE '%airline%'\n  UNION ALL\n  SELECT\n    LOWER(AirlineName) AS org_key,\n    AirlineName AS org_name,\n    'skyteam_member' AS src\n  FROM SkyTeamMemberAirlines\n  WHERE\n    NOT AirlineName IS NULL\n    AND NOT EntityType IS NULL\n    AND LOWER(EntityType) LIKE '%airline%'\n  UNION ALL\n  SELECT\n    LOWER(airline_name) AS org_key,\n    airline_name AS org_name,\n    'oneworld_member' AS src\n  FROM oneworld_member_airlines\n  WHERE\n    NOT airline_name IS NULL\n    AND NOT entity_type IS NULL\n    AND LOWER(entity_type) LIKE '%airline%'\n), airline_agg AS (\n  SELECT\n    org_key,\n    MIN(org_name) AS organization_name,\n    COUNT(*) AS airline_listings\n  FROM airline_entities\n  GROUP BY\n    org_key\n), operator_entities AS (\n  SELECT\n    LOWER(OperatorName) AS org_key,\n    OperatorName AS org_name,\n    'transport_operator' AS src\n  FROM TransportOperator\n  WHERE\n    NOT OperatorName IS NULL\n  UNION ALL\n  SELECT\n    LOWER(OperatorName) AS org_key,\n    OperatorName AS org_name,\n    'airport_operator' AS src\n  FROM AirportOperator\n  WHERE\n    NOT OperatorName IS NULL\n  UNION ALL\n  SELECT\n    LOWER(AgencyName) AS org_key,\n    AgencyName AS org_name,\n    'transport_agency' AS src\n  FROM TransportationAgencyOperators\n  WHERE\n    NOT AgencyName IS NULL\n  UNION ALL\n  SELECT\n    LOWER(RailroadName) AS org_key,\n    RailroadName AS org_name,\n    'railroad_operator' AS src\n  FROM RailroadOperators\n  WHERE\n    NOT RailroadName IS NULL\n  UNION ALL\n  SELECT\n    LOWER(Operating_Entity) AS org_key,\n    Operating_Entity AS org_name,\n    'aircraft_operator' AS src\n  FROM Aircraft_Operators\n  WHERE\n    NOT Operating_Entity IS NULL\n), operator_agg AS (\n  SELECT\n    org_key,\n    COUNT(*) AS operator_listings\n  FROM operator_entities\n  GROUP BY\n    org_key\n)\nSELECT\n  a.organization_name AS organization_name,\n  a.airline_listings AS airline_listings,\n  o.operator_listings AS operator_listings\nFROM airline_agg AS a\nJOIN operator_agg AS o\n  ON a.org_key = o.org_key\nORDER BY\n  organization_name",
+    "difficulty": "hard",
+    "difficulty_tags": [
+      "misnaming",
+      "column_mismatch",
+      "vertical_table_mismatch",
+      "incorrect_filter_condition",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "Aircraft_Operators",
+      "AIRLINE_OPERATIONS",
+      "Airline_Operations_01",
+      "Airline_Operators",
+      "AirlineFleetAndOperations",
+      "AirlineOperations",
+      "AirlineOperationsAndHistory",
+      "AirlinesOperatingAirbusA300",
+      "AirportOperator",
+      "oneworld_member_airlines",
+      "RailroadOperators",
+      "SkyTeamMemberAirlines",
+      "TransportationAgencyOperators",
+      "TransportOperator"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  time_zone,\n  MAX(utc_offset_hours) AS utc_offset_hours,\n  SUM(CASE WHEN location_type = 'served place' THEN 1 ELSE 0 END) AS served_place_count,\n  SUM(CASE WHEN location_type = 'home port' THEN 1 ELSE 0 END) AS home_port_count,\n  CASE\n    WHEN SUM(CASE WHEN location_type = 'served place' THEN 1 ELSE 0 END) > 0\n    AND SUM(CASE WHEN location_type = 'home port' THEN 1 ELSE 0 END) > 0\n    THEN 'both'\n    WHEN SUM(CASE WHEN location_type = 'served place' THEN 1 ELSE 0 END) > 0\n    THEN 'served places only'\n    ELSE 'home ports only'\n  END AS coverage_group\nFROM locations\nWHERE\n  location_type IN ('served place', 'home port') AND NOT time_zone IS NULL\nGROUP BY\n  time_zone\nORDER BY\n  time_zone",
+    "golden_query": "WITH served_places_raw AS (\n  SELECT\n    municipality_name AS place_name,\n    country_name AS country_name,\n    time_zone AS time_zone\n  FROM municipalities_served_by_airports\n  UNION ALL\n  SELECT\n    CITY_NAME AS place_name,\n    COUNTRY AS country_name,\n    TIME_ZONE AS time_zone\n  FROM PLACE_SERVED_BY_TRANSPORT_HUB\n  UNION ALL\n  SELECT\n    CITY_NAME AS place_name,\n    COUNTRY_NAME AS country_name,\n    TIME_ZONE AS time_zone\n  FROM PLACE_SERVED_BY_TRANSPORT_HUB_01\n  UNION ALL\n  SELECT\n    CITY_NAME AS place_name,\n    COUNTRY_NAME AS country_name,\n    TIME_ZONE AS time_zone\n  FROM AIRPORT_SCHEDULED_SERVICE_DESTINATIONS\n  UNION ALL\n  SELECT\n    CityName AS place_name,\n    CountryName AS country_name,\n    TimeZone AS time_zone\n  FROM AirportServedCities\n  UNION ALL\n  SELECT\n    MunicipalityName AS place_name,\n    CountryName AS country_name,\n    TimeZone AS time_zone\n  FROM MunicipalitiesServedByAirports\n  UNION ALL\n  SELECT\n    CityName AS place_name,\n    CountryName AS country_name,\n    TimeZone AS time_zone\n  FROM AirportServedCities_01\n), served_places AS (\n  SELECT DISTINCT\n    place_name,\n    country_name,\n    time_zone\n  FROM served_places_raw\n), home_ports_raw AS (\n  SELECT\n    PortName AS port_name,\n    Country AS country_name,\n    TimeZone AS time_zone\n  FROM SwedishHeritageShipHomePorts\n  UNION ALL\n  SELECT\n    PORT_NAME AS port_name,\n    COUNTRY AS country_name,\n    TIME_ZONE AS time_zone\n  FROM LIFEBOAT_HOME_PORT_REGISTRY\n), home_ports AS (\n  SELECT DISTINCT\n    port_name,\n    country_name,\n    time_zone\n  FROM home_ports_raw\n), time_zone_lookup_raw AS (\n  SELECT\n    UtcOffsetLabel AS time_zone,\n    UtcOffsetValue AS utc_offset_hours\n  FROM TimeZoneDetails\n  WHERE\n    NOT UtcOffsetLabel IS NULL AND NOT UtcOffsetValue IS NULL\n  UNION ALL\n  SELECT\n    EquivalentTimeZone AS time_zone,\n    UtcOffsetValue AS utc_offset_hours\n  FROM TimeZoneDetails\n  WHERE\n    NOT EquivalentTimeZone IS NULL AND NOT UtcOffsetValue IS NULL\n  UNION ALL\n  SELECT\n    Utc_Offset_Label AS time_zone,\n    Utc_Offset_Value AS utc_offset_hours\n  FROM Time_Zone_Offsets\n  WHERE\n    NOT Utc_Offset_Label IS NULL AND NOT Utc_Offset_Value IS NULL\n  UNION ALL\n  SELECT\n    Equivalent_Time_Zone AS time_zone,\n    Utc_Offset_Value AS utc_offset_hours\n  FROM Time_Zone_Offsets\n  WHERE\n    NOT Equivalent_Time_Zone IS NULL AND NOT Utc_Offset_Value IS NULL\n), time_zone_lookup AS (\n  SELECT\n    time_zone,\n    MAX(utc_offset_hours) AS utc_offset_hours\n  FROM time_zone_lookup_raw\n  GROUP BY\n    time_zone\n), served_counts AS (\n  SELECT\n    time_zone,\n    COUNT(*) AS served_place_count\n  FROM served_places\n  GROUP BY\n    time_zone\n), home_port_counts AS (\n  SELECT\n    time_zone,\n    COUNT(*) AS home_port_count\n  FROM home_ports\n  GROUP BY\n    time_zone\n), all_time_zones AS (\n  SELECT\n    time_zone\n  FROM served_counts\n  UNION\n  SELECT\n    time_zone\n  FROM home_port_counts\n)\nSELECT\n  a.time_zone AS time_zone,\n  l.utc_offset_hours AS utc_offset_hours,\n  COALESCE(s.served_place_count, 0) AS served_place_count,\n  COALESCE(h.home_port_count, 0) AS home_port_count,\n  CASE\n    WHEN NOT s.time_zone IS NULL AND NOT h.time_zone IS NULL\n    THEN 'both'\n    WHEN NOT s.time_zone IS NULL\n    THEN 'served places only'\n    ELSE 'home ports only'\n  END AS coverage_group\nFROM all_time_zones AS a\nLEFT JOIN served_counts AS s\n  ON a.time_zone = s.time_zone\nLEFT JOIN home_port_counts AS h\n  ON a.time_zone = h.time_zone\nLEFT JOIN time_zone_lookup AS l\n  ON a.time_zone = l.time_zone\nORDER BY\n  a.time_zone",
+    "difficulty": "hard",
+    "difficulty_tags": [
+      "misnaming",
+      "column_mismatch",
+      "horizontal_table_mismatch",
+      "vertical_table_mismatch"
+    ],
+    "required_tables": [
+      "AIRPORT_SCHEDULED_SERVICE_DESTINATIONS",
+      "AirportServedCities",
+      "AirportServedCities_01",
+      "LIFEBOAT_HOME_PORT_REGISTRY",
+      "municipalities_served_by_airports",
+      "MunicipalitiesServedByAirports",
+      "PLACE_SERVED_BY_TRANSPORT_HUB",
+      "PLACE_SERVED_BY_TRANSPORT_HUB_01",
+      "SwedishHeritageShipHomePorts",
+      "Time_Zone_Offsets",
+      "TimeZoneDetails"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  configuration_name,\n  configuration_description,\n  cylinder_count,\n  image_file\nFROM engine_configurations\nWHERE\n  NOT configuration_description IS NULL\n  AND NOT cylinder_count IS NULL\n  AND NOT image_file IS NULL\nORDER BY\n  configuration_name",
+    "golden_query": "SELECT DISTINCT\n  ENGINE_TYPE AS configuration_name,\n  ENGINE_DESCRIPTION AS configuration_description,\n  CAST(CYLINDER_COUNT AS INT) AS cylinder_count,\n  ENGINE_IMAGE AS image_file\nFROM AIRCRAFT_ENGINE_CONFIGURATIONS\nWHERE\n  NOT ENGINE_TYPE IS NULL\n  AND NOT ENGINE_DESCRIPTION IS NULL\n  AND NOT CYLINDER_COUNT IS NULL\n  AND NOT ENGINE_IMAGE IS NULL\nORDER BY\n  configuration_name",
+    "difficulty": "easy",
+    "difficulty_tags": [
+      "misnaming",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "AIRCRAFT_ENGINE_CONFIGURATIONS"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  country_name,\n  territory_name,\n  COUNT(DISTINCT railway_line_id) AS railway_line_count\nFROM railway_line_territories\nWHERE\n  NOT territory_name IS NULL\nGROUP BY\n  country_name,\n  territory_name\nORDER BY\n  country_name ASC,\n  territory_name ASC\nLIMIT 100",
+    "golden_query": "WITH all_lines AS (\n  SELECT\n    country AS country,\n    administrative_entity AS administrative_territory,\n    line_name AS line_name\n  FROM railway_lines_01\n  UNION ALL\n  SELECT\n    Country AS country,\n    AdministrativeEntity AS administrative_territory,\n    LineName AS line_name\n  FROM RailwayLines\n  UNION ALL\n  SELECT\n    Country AS country,\n    AdministrativeEntity AS administrative_territory,\n    LineName AS line_name\n  FROM JapaneseRailwayLines\n  UNION ALL\n  SELECT\n    Country AS country,\n    AdministrativeEntity AS administrative_territory,\n    LineName AS line_name\n  FROM RailwayLine_01\n  UNION ALL\n  SELECT\n    Country AS country,\n    AdministrativeEntity AS administrative_territory,\n    LineName AS line_name\n  FROM KeihanRailwayLines\n  UNION ALL\n  SELECT\n    CountryOfOperation AS country,\n    AdministrativeEntity AS administrative_territory,\n    LineName AS line_name\n  FROM RailwayLine\n  UNION ALL\n  SELECT\n    Country AS country,\n    Administrative_Entity AS administrative_territory,\n    Line_Name AS line_name\n  FROM Connects_With\n  UNION ALL\n  SELECT\n    Country AS country,\n    Administrative_Entity AS administrative_territory,\n    Route_Label AS line_name\n  FROM S_Bahn_Route_Details\n  UNION ALL\n  SELECT\n    Country AS country,\n    AdministrativeEntity AS administrative_territory,\n    ServiceLabel AS line_name\n  FROM SBahnServiceRoutes\n  UNION ALL\n  SELECT\n    Country AS country,\n    AdministrativeEntity AS administrative_territory,\n    ServiceLabel AS line_name\n  FROM RerVaudServiceRoutes\n  UNION ALL\n  SELECT\n    COUNTRY_OF_OPERATION AS country,\n    ADMINISTRATIVE_AREA AS administrative_territory,\n    ROUTE_LABEL AS line_name\n  FROM METRO_TRAM_ROUTE_DETAILS\n  UNION ALL\n  SELECT\n    Country AS country,\n    AdministrativeEntity AS administrative_territory,\n    ServiceName AS line_name\n  FROM RailServiceRoutes\n), deduped_lines AS (\n  SELECT DISTINCT\n    country,\n    administrative_territory,\n    line_name\n  FROM all_lines\n  WHERE\n    NOT country IS NULL\n    AND NOT administrative_territory IS NULL\n    AND NOT line_name IS NULL\n)\nSELECT\n  country AS country_name,\n  administrative_territory AS territory_name,\n  COUNT(*) AS railway_line_count\nFROM deduped_lines\nGROUP BY\n  1,\n  2\nORDER BY\n  country_name,\n  territory_name\nLIMIT 100",
+    "difficulty": "hard",
+    "difficulty_tags": [
+      "misnaming",
+      "vertical_table_mismatch"
+    ],
+    "required_tables": [
+      "Connects_With",
+      "JapaneseRailwayLines",
+      "KeihanRailwayLines",
+      "METRO_TRAM_ROUTE_DETAILS",
+      "RailServiceRoutes",
+      "railway_lines_01",
+      "RailwayLine",
+      "RailwayLine_01",
+      "RailwayLines",
+      "RerVaudServiceRoutes",
+      "S_Bahn_Route_Details",
+      "SBahnServiceRoutes"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  iso_code,\n  currency_name,\n  symbol,\n  issuing_authority,\n  jurisdiction\nFROM currencies\nWHERE\n  NOT iso_code IS NULL\n  AND NOT currency_name IS NULL\n  AND NOT symbol IS NULL\n  AND NOT issuing_authority IS NULL\n  AND NOT jurisdiction IS NULL\nORDER BY\n  iso_code\nLIMIT 100",
+    "golden_query": "WITH all_currencies AS (\n  SELECT\n    CurrencyName AS currency_name,\n    IsoCode AS currency_code,\n    COALESCE(UnitSymbol, CurrencySymbol) AS currency_symbol,\n    CentralBank AS issuing_authority,\n    COALESCE(Jurisdiction, CountryOfOrigin) AS jurisdiction\n  FROM CurrencyDetails\n  UNION ALL\n  SELECT\n    CURRENCY_NAME AS currency_name,\n    ISO4217CODE AS currency_code,\n    CURRENCY_SYMBOL AS currency_symbol,\n    CENTRAL_BANK_ISSUER AS issuing_authority,\n    COALESCE(APPLICABLE_JURISDICTION, COUNTRY) AS jurisdiction\n  FROM CURRENCY_DETAILS\n  UNION ALL\n  SELECT\n    Currency_Name AS currency_name,\n    Iso_Code AS currency_code,\n    COALESCE(Unit_Symbol, Currency_Symbol) AS currency_symbol,\n    Issuing_Authority AS issuing_authority,\n    COALESCE(Applicable_Jurisdiction, Country_Of_Origin) AS jurisdiction\n  FROM Currency_Details_02\n  UNION ALL\n  SELECT\n    Currency_Name AS currency_name,\n    Iso_4217_Code AS currency_code,\n    Currency_Symbol AS currency_symbol,\n    Central_Bank_Issuer AS issuing_authority,\n    COALESCE(Applicable_Jurisdiction, Country_Name) AS jurisdiction\n  FROM Currency_Details_01\n), complete_currencies AS (\n  SELECT\n    *\n  FROM all_currencies\n  WHERE\n    NOT currency_name IS NULL\n    AND NOT currency_code IS NULL\n    AND NOT currency_symbol IS NULL\n    AND NOT issuing_authority IS NULL\n    AND NOT jurisdiction IS NULL\n), reference_sheet AS (\n  SELECT\n    currency_code,\n    MIN(currency_name) AS currency_name,\n    MIN(currency_symbol) AS symbol,\n    MIN(issuing_authority) AS issuing_authority,\n    MIN(jurisdiction) AS jurisdiction\n  FROM complete_currencies\n  GROUP BY\n    currency_code\n)\nSELECT\n  currency_code AS iso_code,\n  currency_name,\n  symbol,\n  issuing_authority,\n  jurisdiction\nFROM reference_sheet\nORDER BY\n  iso_code\nLIMIT 100",
+    "difficulty": "medium",
+    "difficulty_tags": [
+      "misnaming",
+      "column_mismatch",
+      "vertical_table_mismatch",
+      "missing_computation"
+    ],
+    "required_tables": [
+      "CURRENCY_DETAILS",
+      "Currency_Details_01",
+      "Currency_Details_02",
+      "CurrencyDetails"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  transport_network,\n  COUNT(*) AS line_count,\n  ROUND(SUM(line_length_km), 1) AS total_line_length_km\nFROM railway_lines\nWHERE\n  NOT transport_network IS NULL AND NOT line_length_km IS NULL\nGROUP BY\n  transport_network\nORDER BY\n  transport_network",
+    "golden_query": "WITH unified_lines AS (\n  SELECT\n    LineName AS line_name,\n    Country AS country,\n    TransportNetwork AS transport_network,\n    CAST(LineLengthKm AS DOUBLE) AS line_length_km\n  FROM JapaneseRailwayLines\n  UNION ALL\n  SELECT\n    Line_Name AS line_name,\n    Country AS country,\n    Transport_Network AS transport_network,\n    CAST(Line_Length_Km AS DOUBLE) AS line_length_km\n  FROM Connects_With\n  UNION ALL\n  SELECT\n    Route_Label AS line_name,\n    Country AS country,\n    Transport_Network AS transport_network,\n    CAST(Route_Length_Km AS DOUBLE) AS line_length_km\n  FROM S_Bahn_Route_Details\n  UNION ALL\n  SELECT\n    ServiceName AS line_name,\n    Country AS country,\n    TransportNetwork AS transport_network,\n    CAST(RouteLengthKm AS DOUBLE) AS line_length_km\n  FROM RailServiceRoutes\n  UNION ALL\n  SELECT\n    RouteLabel AS line_name,\n    Country AS country,\n    TransportNetworkName AS transport_network,\n    CAST(RouteLengthKm AS DOUBLE) AS line_length_km\n  FROM StadtbahnRouteDetails\n), deduped_lines AS (\n  SELECT DISTINCT\n    line_name,\n    country,\n    transport_network,\n    line_length_km\n  FROM unified_lines\n  WHERE\n    NOT transport_network IS NULL AND NOT line_length_km IS NULL\n)\nSELECT\n  transport_network AS transport_network,\n  COUNT(*) AS line_count,\n  ROUND(SUM(line_length_km), 1) AS total_line_length_km\nFROM deduped_lines\nGROUP BY\n  transport_network\nORDER BY\n  transport_network",
+    "difficulty": "medium",
+    "difficulty_tags": [
+      "misnaming",
+      "vertical_table_mismatch",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "Connects_With",
+      "JapaneseRailwayLines",
+      "RailServiceRoutes",
+      "S_Bahn_Route_Details",
+      "StadtbahnRouteDetails"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  stop_name,\n  stop_id,\n  transport_network,\n  service_line,\n  adjacent_stop\nFROM train_stop_inventory\nWHERE\n  NOT stop_id IS NULL AND NOT service_line IS NULL\nORDER BY\n  stop_name",
+    "golden_query": "SELECT DISTINCT\n  stop_name,\n  stop_id,\n  transport_network,\n  service_line,\n  adjacent_stop\nFROM (\n  SELECT\n    STATION_NAME AS stop_name,\n    ONESTOP_ID AS stop_id,\n    TRANSPORT_NETWORK AS transport_network,\n    SERVICE_LINE AS service_line,\n    ADJACENT_STATION AS adjacent_stop\n  FROM CONNECTICUT_DOT_TRAIN_STATIONS\n  UNION ALL\n  SELECT\n    Station_Name AS stop_name,\n    Onestop_Id AS stop_id,\n    Transport_Network AS transport_network,\n    Connecting_Line AS service_line,\n    Adjacent_Station AS adjacent_stop\n  FROM Terminus\n  UNION ALL\n  SELECT\n    STATION_NAME AS stop_name,\n    UIC_CODE AS stop_id,\n    RAILWAY_LINE AS transport_network,\n    RAILWAY_LINE AS service_line,\n    ADJACENT_STATION AS adjacent_stop\n  FROM RAILWAY_STATIONS_MANAGED_BY_SISTEMI_TERRITORIALI\n) AS train_stop_inventory\nWHERE\n  NOT stop_id IS NULL AND NOT service_line IS NULL\nORDER BY\n  stop_name",
+    "difficulty": "easy",
+    "difficulty_tags": [
+      "misnaming",
+      "column_mismatch",
+      "vertical_table_mismatch"
+    ],
+    "required_tables": [
+      "CONNECTICUT_DOT_TRAIN_STATIONS",
+      "RAILWAY_STATIONS_MANAGED_BY_SISTEMI_TERRITORIALI",
+      "Terminus"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  alliance,\n  member_airline,\n  country,\n  reward_program\nFROM airlines\nWHERE\n  NOT alliance IS NULL AND NOT country IS NULL AND NOT reward_program IS NULL\nORDER BY\n  alliance,\n  member_airline\nLIMIT 100",
+    "golden_query": "WITH alliance_members AS (\n  SELECT\n    AirlineName AS airline_name,\n    AllianceName AS alliance_name,\n    CountryOfOrigin AS country_of_origin,\n    FrequentFlyerProgram AS reward_program\n  FROM SkyTeamMemberAirlines\n  WHERE\n    NOT AirlineName IS NULL\n    AND NOT AllianceName IS NULL\n    AND NOT CountryOfOrigin IS NULL\n    AND LOWER(EntityType) LIKE '%airline%'\n  UNION ALL\n  SELECT\n    airline_name AS airline_name,\n    alliance_name AS alliance_name,\n    country_of_origin AS country_of_origin,\n    frequent_flyer_program AS reward_program\n  FROM oneworld_member_airlines\n  WHERE\n    NOT airline_name IS NULL\n    AND NOT alliance_name IS NULL\n    AND NOT country_of_origin IS NULL\n    AND LOWER(entity_type) LIKE '%airline%'\n  UNION ALL\n  SELECT\n    Airline_Name AS airline_name,\n    Alliance_Membership AS alliance_name,\n    Country_Of_Origin AS country_of_origin,\n    Frequent_Flyer_Program AS reward_program\n  FROM Airline_Operations_01\n  WHERE\n    NOT Airline_Name IS NULL\n    AND NOT Alliance_Membership IS NULL\n    AND NOT Country_Of_Origin IS NULL\n    AND LOWER(Entity_Type) LIKE '%airline%'\n  UNION ALL\n  SELECT\n    AIRLINE_NAME AS airline_name,\n    ALLIANCE_MEMBERSHIP AS alliance_name,\n    COUNTRY_OF_ORIGIN AS country_of_origin,\n    LOYALTY_PROGRAM AS reward_program\n  FROM AIRLINE_OPERATIONS\n  WHERE\n    NOT AIRLINE_NAME IS NULL\n    AND NOT ALLIANCE_MEMBERSHIP IS NULL\n    AND NOT COUNTRY_OF_ORIGIN IS NULL\n    AND LOWER(ENTITY_TYPE) LIKE '%airline%'\n  UNION ALL\n  SELECT\n    AirlineName AS airline_name,\n    AllianceMembership AS alliance_name,\n    CountryOfOrigin AS country_of_origin,\n    LoyaltyProgram AS reward_program\n  FROM AirlineOperations\n  WHERE\n    NOT AirlineName IS NULL\n    AND NOT AllianceMembership IS NULL\n    AND NOT CountryOfOrigin IS NULL\n    AND LOWER(EntityType) LIKE '%airline%'\n), reward_programs AS (\n  SELECT\n    Program_Name AS program_name,\n    Airline_Operator AS airline_name\n  FROM Frequent_Flyer_Programs_01\n  WHERE\n    Program_Type = 'frequent-flyer program'\n  UNION ALL\n  SELECT\n    ProgramName AS program_name,\n    OperatingAirline AS airline_name\n  FROM FrequentFlyerPrograms\n  WHERE\n    ProgramType = 'frequent-flyer program'\n  UNION ALL\n  SELECT\n    ProgramName AS program_name,\n    AirlineOperator AS airline_name\n  FROM FrequentFlyerPrograms_01\n  WHERE\n    ProgramType = 'frequent-flyer program'\n  UNION ALL\n  SELECT\n    program_name AS program_name,\n    operating_airline AS airline_name\n  FROM frequent_flyer_programs\n  WHERE\n    program_type = 'frequent-flyer program'\n), reward_by_airline AS (\n  SELECT\n    airline_name,\n    MIN(program_name) AS reward_program\n  FROM reward_programs\n  WHERE\n    NOT airline_name IS NULL AND NOT program_name IS NULL\n  GROUP BY\n    airline_name\n)\nSELECT\n  am.alliance_name AS alliance,\n  am.airline_name AS member_airline,\n  am.country_of_origin AS country,\n  COALESCE(\n    MIN(am.reward_program) FILTER(WHERE\n      NOT am.reward_program IS NULL),\n    MIN(rba.reward_program)\n  ) AS reward_program\nFROM alliance_members AS am\nLEFT JOIN reward_by_airline AS rba\n  ON am.airline_name = rba.airline_name\nGROUP BY\n  am.alliance_name,\n  am.airline_name,\n  am.country_of_origin\nHAVING\n  NOT COALESCE(\n    MIN(am.reward_program) FILTER(WHERE\n      NOT am.reward_program IS NULL),\n    MIN(rba.reward_program)\n  ) IS NULL\nORDER BY\n  alliance,\n  member_airline\nLIMIT 100",
+    "difficulty": "hard",
+    "difficulty_tags": [
+      "misnaming",
+      "horizontal_table_mismatch",
+      "vertical_table_mismatch",
+      "missing_computation",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "AIRLINE_OPERATIONS",
+      "Airline_Operations_01",
+      "AirlineOperations",
+      "frequent_flyer_programs",
+      "Frequent_Flyer_Programs_01",
+      "FrequentFlyerPrograms",
+      "FrequentFlyerPrograms_01",
+      "oneworld_member_airlines",
+      "SkyTeamMemberAirlines"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  ROW_NUMBER() OVER (ORDER BY employee_count DESC, founding_year ASC) AS manufacturer_rank,\n  manufacturer_name,\n  employee_count,\n  founding_year\nFROM manufacturers\nWHERE\n  NOT employee_count IS NULL AND NOT founding_year IS NULL\nORDER BY\n  manufacturer_rank",
+    "golden_query": "WITH unified_manufacturers AS (\n  SELECT\n    ManufacturerName AS manufacturer_name,\n    NumberOfEmployees AS employee_count,\n    FoundingDate AS founding_date\n  FROM TransportationManufacturers\n), ranked_manufacturers AS (\n  SELECT DISTINCT\n    manufacturer_name,\n    CAST(employee_count AS BIGINT) AS employee_count,\n    TRY_CAST(REGEXP_EXTRACT(founding_date, '([0-9]{4})', 1) AS INT) AS founding_year,\n    ROW_NUMBER() OVER (\n      ORDER BY CAST(employee_count AS BIGINT) DESC, TRY_CAST(REGEXP_EXTRACT(founding_date, '([0-9]{4})', 1) AS INT) ASC, manufacturer_name ASC\n    ) AS manufacturer_rank\n  FROM unified_manufacturers\n  WHERE\n    NOT employee_count IS NULL\n    AND NOT founding_date IS NULL\n    AND NOT TRY_CAST(REGEXP_EXTRACT(founding_date, '([0-9]{4})', 1) AS INT) IS NULL\n)\nSELECT\n  manufacturer_rank,\n  manufacturer_name,\n  employee_count,\n  founding_year\nFROM ranked_manufacturers\nORDER BY\n  manufacturer_rank",
+    "difficulty": "easy",
+    "difficulty_tags": [
+      "misnaming",
+      "missing_computation",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "TransportationManufacturers"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  terminus_name,\n  adjacent_station_name,\n  connecting_service,\n  platform_count\nFROM termini\nWHERE\n  NOT adjacent_station_name IS NULL\n  AND NOT connecting_service IS NULL\n  AND NOT platform_count IS NULL\nORDER BY\n  terminus_name",
+    "golden_query": "WITH all_termini AS (\n  SELECT\n    *\n  FROM Terminus\n)\nSELECT DISTINCT\n  \"Station_Name\" AS terminus_name,\n  \"Adjacent_Station\" AS adjacent_station_name,\n  \"Connecting_Service\" AS connecting_service,\n  CAST(\"Platform_Track_Count\" AS INT) AS platform_count\nFROM all_termini\nWHERE\n  NOT \"Station_Name\" IS NULL\n  AND NOT \"Adjacent_Station\" IS NULL\n  AND NOT \"Connecting_Service\" IS NULL\n  AND NOT \"Platform_Track_Count\" IS NULL\nORDER BY\n  terminus_name",
+    "difficulty": "easy",
+    "difficulty_tags": [
+      "misnaming",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "Terminus"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  s.manufacturer_name,\n  COUNT(DISTINCT s.ship_name) AS ship_record_count,\n  COUNT(DISTINCT v.class_name) AS vessel_class_count\nFROM ship_records AS s\nJOIN vessel_classes AS v\n  ON s.manufacturer_name = v.manufacturer_name\nWHERE\n  NOT s.manufacturer_name IS NULL\n  AND NOT s.ship_name IS NULL\n  AND NOT v.class_name IS NULL\nGROUP BY\n  s.manufacturer_name\nORDER BY\n  s.manufacturer_name",
+    "golden_query": "WITH ship_records AS (\n  SELECT\n    ShipManufacturer AS manufacturer_name,\n    ShipName AS ship_name,\n    ImoNumber AS imo_number\n  FROM RegisteredShips_01\n  UNION ALL\n  SELECT\n    shipbuilder AS manufacturer_name,\n    ship_name AS ship_name,\n    imo_number AS imo_number\n  FROM registered_ships_01\n  UNION ALL\n  SELECT\n    Shipbuilder AS manufacturer_name,\n    Ship_Name AS ship_name,\n    Imo_Number AS imo_number\n  FROM Registered_Ships\n  UNION ALL\n  SELECT\n    ShipManufacturer AS manufacturer_name,\n    ShipName AS ship_name,\n    ImoNumber AS imo_number\n  FROM RegisteredShips_02\n  UNION ALL\n  SELECT\n    Shipbuilder AS manufacturer_name,\n    Ship_Name AS ship_name,\n    Imo_Number AS imo_number\n  FROM Registered_Ships_Details\n  UNION ALL\n  SELECT\n    ShipManufacturer AS manufacturer_name,\n    ShipName AS ship_name,\n    ImoNumber AS imo_number\n  FROM RegisteredShips\n  UNION ALL\n  SELECT\n    SHIP_MANUFACTURER AS manufacturer_name,\n    SHIP_NAME AS ship_name,\n    IMO_NUMBER AS imo_number\n  FROM REGISTERED_SHIPS_DETAILS_01\n), ship_manufacturers AS (\n  SELECT\n    manufacturer_name,\n    COUNT(DISTINCT ship_name) AS ship_record_count\n  FROM ship_records\n  WHERE\n    NOT manufacturer_name IS NULL AND NOT ship_name IS NULL\n  GROUP BY\n    manufacturer_name\n), vessel_classes AS (\n  SELECT\n    Shipyard AS manufacturer_name,\n    ClassName AS class_name\n  FROM NavalVesselClasses_02\n  UNION ALL\n  SELECT\n    VesselManufacturer AS manufacturer_name,\n    VesselClassName AS class_name\n  FROM NavalVesselClasses\n  UNION ALL\n  SELECT\n    shipbuilder AS manufacturer_name,\n    class_name AS class_name\n  FROM naval_vessel_classes_01\n  UNION ALL\n  SELECT\n    VesselManufacturer AS manufacturer_name,\n    VesselClassName AS class_name\n  FROM NavalVesselClasses_01\n  UNION ALL\n  SELECT\n    VESSEL_MANUFACTURER AS manufacturer_name,\n    VESSEL_CLASS_NAME AS class_name\n  FROM NAVAL_VESSEL_CLASSES\n), class_manufacturers AS (\n  SELECT\n    manufacturer_name,\n    COUNT(DISTINCT class_name) AS vessel_class_count\n  FROM vessel_classes\n  WHERE\n    NOT manufacturer_name IS NULL AND NOT class_name IS NULL\n  GROUP BY\n    manufacturer_name\n)\nSELECT\n  s.manufacturer_name AS manufacturer_name,\n  s.ship_record_count AS ship_record_count,\n  c.vessel_class_count AS vessel_class_count\nFROM ship_manufacturers AS s\nINNER JOIN class_manufacturers AS c\n  ON s.manufacturer_name = c.manufacturer_name\nORDER BY\n  manufacturer_name",
+    "difficulty": "hard",
+    "difficulty_tags": [
+      "misnaming",
+      "vertical_table_mismatch"
+    ],
+    "required_tables": [
+      "NAVAL_VESSEL_CLASSES",
+      "naval_vessel_classes_01",
+      "NavalVesselClasses",
+      "NavalVesselClasses_01",
+      "NavalVesselClasses_02",
+      "Registered_Ships",
+      "registered_ships_01",
+      "Registered_Ships_Details",
+      "REGISTERED_SHIPS_DETAILS_01",
+      "RegisteredShips",
+      "RegisteredShips_01",
+      "RegisteredShips_02"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT DISTINCT\n  hub_name,\n  hub_iata_code,\n  country_name,\n  runway_designation,\n  elevation_meters\nFROM airport_hubs\nWHERE\n  NOT runway_designation IS NULL AND NOT elevation_meters IS NULL\nORDER BY\n  elevation_meters DESC,\n  hub_name",
+    "golden_query": "WITH all_hubs AS (\n  SELECT\n    AirportName AS airport_name,\n    IataCode AS iata_code,\n    IcaoCode AS icao_code,\n    Country AS country_name,\n    RunwayInfo AS runway_designation,\n    ElevationMeters AS elevation_meters\n  FROM SkyTeamAirportHubs\n  UNION ALL\n  SELECT\n    airport_name AS airport_name,\n    iata_code AS iata_code,\n    icao_code AS icao_code,\n    country AS country_name,\n    runway_identification AS runway_designation,\n    elevation_meters AS elevation_meters\n  FROM airport_information\n  UNION ALL\n  SELECT\n    AirportName AS airport_name,\n    IataCode AS iata_code,\n    IcaoCode AS icao_code,\n    CountryName AS country_name,\n    RunwayDesignation AS runway_designation,\n    ElevationMeters AS elevation_meters\n  FROM AirportDetails\n  UNION ALL\n  SELECT\n    airport_name AS airport_name,\n    iata_code AS iata_code,\n    icao_code AS icao_code,\n    country AS country_name,\n    runway_identification AS runway_designation,\n    elevation_meters AS elevation_meters\n  FROM oneworld_airport_details\n  UNION ALL\n  SELECT\n    Airport_Name AS airport_name,\n    Iata_Code AS iata_code,\n    Icao_Code AS icao_code,\n    Country_Name AS country_name,\n    Runway_Details AS runway_designation,\n    Elevation_Meters AS elevation_meters\n  FROM Cargo_Airline_Airport_Details\n  UNION ALL\n  SELECT\n    AirportName AS airport_name,\n    IataCode AS iata_code,\n    IcaoCode AS icao_code,\n    Country AS country_name,\n    RunwayInformation AS runway_designation,\n    ElevationMeters AS elevation_meters\n  FROM AirportInformation\n  UNION ALL\n  SELECT\n    AirportName AS airport_name,\n    IataCode AS iata_code,\n    IcaoCode AS icao_code,\n    Country AS country_name,\n    RunwayIdentification AS runway_designation,\n    ElevationMeters AS elevation_meters\n  FROM AirportScheduledDestinations\n  UNION ALL\n  SELECT\n    AIRPORT_NAME AS airport_name,\n    IATA_CODE AS iata_code,\n    ICAO_CODE AS icao_code,\n    COUNTRY AS country_name,\n    RUNWAY_IDENTIFICATION AS runway_designation,\n    ELEVATION_METERS AS elevation_meters\n  FROM AIRPORT_SCHEDULED_DESTINATIONS\n  UNION ALL\n  SELECT\n    AIRPORT_NAME AS airport_name,\n    IATA_CODE AS iata_code,\n    ICAO_CODE AS icao_code,\n    COUNTRY AS country_name,\n    RUNWAY AS runway_designation,\n    ELEVATION AS elevation_meters\n  FROM AIRPORT_SERVICE_DESTINATIONS_01\n  UNION ALL\n  SELECT\n    AirportName AS airport_name,\n    IataCode AS iata_code,\n    IcaoCode AS icao_code,\n    Country AS country_name,\n    RunwayIdentification AS runway_designation,\n    ElevationMeters AS elevation_meters\n  FROM ScheduledServiceDestination\n  UNION ALL\n  SELECT\n    AIRPORT_NAME AS airport_name,\n    IATA_CODE AS iata_code,\n    ICAO_CODE AS icao_code,\n    COUNTRY AS country_name,\n    RUNWAY_IDENTIFICATION AS runway_designation,\n    ELEVATION_METERS AS elevation_meters\n  FROM AIRPORT_SERVICE_DESTINATIONS\n), ranked_hubs AS (\n  SELECT\n    airport_name,\n    iata_code,\n    country_name,\n    runway_designation,\n    elevation_meters,\n    ROW_NUMBER() OVER (PARTITION BY COALESCE(iata_code, icao_code, airport_name) ORDER BY airport_name) AS rn\n  FROM all_hubs\n  WHERE\n    NOT runway_designation IS NULL AND NOT elevation_meters IS NULL\n)\nSELECT\n  airport_name AS hub_name,\n  iata_code AS hub_iata_code,\n  country_name,\n  runway_designation,\n  elevation_meters\nFROM ranked_hubs\nWHERE\n  rn = 1\nORDER BY\n  elevation_meters DESC,\n  hub_name",
+    "difficulty": "hard",
+    "difficulty_tags": [
+      "misnaming",
+      "vertical_table_mismatch"
+    ],
+    "required_tables": [
+      "airport_information",
+      "AIRPORT_SCHEDULED_DESTINATIONS",
+      "AIRPORT_SERVICE_DESTINATIONS",
+      "AIRPORT_SERVICE_DESTINATIONS_01",
+      "AirportDetails",
+      "AirportInformation",
+      "AirportScheduledDestinations",
+      "Cargo_Airline_Airport_Details",
+      "oneworld_airport_details",
+      "ScheduledServiceDestination",
+      "SkyTeamAirportHubs"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  operator_name,\n  scheduled_destination,\n  RANK() OVER (PARTITION BY operator_name ORDER BY total_annual_patronage DESC) AS destination_rank,\n  total_annual_patronage,\n  airport_count\nFROM (\n  SELECT\n    operator_name,\n    scheduled_destination,\n    SUM(annual_patronage) AS total_annual_patronage,\n    COUNT(*) AS airport_count\n  FROM airport_scheduled_destinations\n  WHERE\n    NOT operator_name IS NULL\n    AND NOT scheduled_destination IS NULL\n    AND NOT annual_patronage IS NULL\n  GROUP BY\n    operator_name,\n    scheduled_destination\n) AS t\nORDER BY\n  operator_name,\n  destination_rank,\n  scheduled_destination",
+    "golden_query": "WITH all_destinations AS (\n  SELECT\n    AirportName AS airport_name,\n    AirportOperator AS operator_name,\n    DestinationAirport AS scheduled_destination,\n    CAST(AnnualPatronage AS BIGINT) AS annual_patronage\n  FROM ScheduledServiceDestination\n  UNION ALL\n  SELECT\n    AirportName AS airport_name,\n    Operator AS operator_name,\n    ScheduledDestination AS scheduled_destination,\n    CAST(AnnualPassengerTraffic AS BIGINT) AS annual_patronage\n  FROM ScheduledServiceDestinations\n  UNION ALL\n  SELECT\n    AIRPORT_NAME AS airport_name,\n    AIRPORT_OPERATOR AS operator_name,\n    SCHEDULED_DESTINATION AS scheduled_destination,\n    CAST(ANNUAL_PATRONAGE AS BIGINT) AS annual_patronage\n  FROM AIRPORT_SERVICE_DESTINATIONS\n  UNION ALL\n  SELECT\n    AIRPORT_NAME AS airport_name,\n    AIRPORT_OPERATOR AS operator_name,\n    SCHEDULED_DESTINATION AS scheduled_destination,\n    CAST(ANNUAL_PATRONAGE AS BIGINT) AS annual_patronage\n  FROM AIRPORT_SCHEDULED_DESTINATIONS\n  UNION ALL\n  SELECT\n    AirportName AS airport_name,\n    AirportOperator AS operator_name,\n    ScheduledDestination AS scheduled_destination,\n    CAST(AnnualPatronage AS BIGINT) AS annual_patronage\n  FROM AirportScheduledDestinations\n  UNION ALL\n  SELECT\n    AIRPORT_NAME AS airport_name,\n    OPERATOR AS operator_name,\n    DESTINATION AS scheduled_destination,\n    CAST(ANNUAL_PATRONAGE AS BIGINT) AS annual_patronage\n  FROM AIRPORT_SERVICE_DESTINATIONS_01\n), deduped_airport_destinations AS (\n  SELECT\n    airport_name,\n    operator_name,\n    scheduled_destination,\n    MAX(annual_patronage) AS annual_patronage\n  FROM all_destinations\n  WHERE\n    NOT operator_name IS NULL\n    AND NOT scheduled_destination IS NULL\n    AND NOT annual_patronage IS NULL\n  GROUP BY\n    airport_name,\n    operator_name,\n    scheduled_destination\n), destination_patronage AS (\n  SELECT\n    operator_name,\n    scheduled_destination,\n    SUM(annual_patronage) AS total_annual_patronage,\n    COUNT(*) AS airport_count\n  FROM deduped_airport_destinations\n  GROUP BY\n    operator_name,\n    scheduled_destination\n)\nSELECT\n  operator_name,\n  scheduled_destination,\n  RANK() OVER (PARTITION BY operator_name ORDER BY total_annual_patronage DESC) AS destination_rank,\n  total_annual_patronage,\n  airport_count\nFROM destination_patronage\nORDER BY\n  operator_name,\n  destination_rank,\n  scheduled_destination",
+    "difficulty": "medium",
+    "difficulty_tags": [
+      "misnaming",
+      "vertical_table_mismatch",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "AIRPORT_SCHEDULED_DESTINATIONS",
+      "AIRPORT_SERVICE_DESTINATIONS",
+      "AIRPORT_SERVICE_DESTINATIONS_01",
+      "AirportScheduledDestinations",
+      "ScheduledServiceDestination",
+      "ScheduledServiceDestinations"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  organization_name,\n  COUNT(DISTINCT line_name) AS line_count\nFROM railway_line_organizations\nWHERE\n  relationship IN ('operating', 'owning')\n  AND NOT organization_name IS NULL\n  AND NOT line_name IS NULL\nGROUP BY\n  organization_name\nORDER BY\n  line_count DESC,\n  organization_name ASC\nLIMIT 100",
+    "golden_query": "WITH line_org_pairs AS (\n  SELECT\n    line_name AS line_name,\n    country AS country,\n    operator_name AS organization_name\n  FROM railway_lines_01\n  UNION ALL\n  SELECT\n    line_name AS line_name,\n    country AS country,\n    owner AS organization_name\n  FROM railway_lines_01\n  UNION ALL\n  SELECT\n    LineName AS line_name,\n    Country AS country,\n    LineOperator AS organization_name\n  FROM RailwayLines\n  UNION ALL\n  SELECT\n    LineName AS line_name,\n    Country AS country,\n    LineOwner AS organization_name\n  FROM RailwayLines\n  UNION ALL\n  SELECT\n    LineName AS line_name,\n    Country AS country,\n    LineOperator AS organization_name\n  FROM JapaneseRailwayLines\n  UNION ALL\n  SELECT\n    LineName AS line_name,\n    Country AS country,\n    LineOwner AS organization_name\n  FROM JapaneseRailwayLines\n  UNION ALL\n  SELECT\n    LineName AS line_name,\n    Country AS country,\n    OperatingCompany AS organization_name\n  FROM RailwayLine_01\n  UNION ALL\n  SELECT\n    LineName AS line_name,\n    Country AS country,\n    OwnerCompany AS organization_name\n  FROM RailwayLine_01\n  UNION ALL\n  SELECT\n    LineName AS line_name,\n    Country AS country,\n    OperatorName AS organization_name\n  FROM KeihanRailwayLines\n  UNION ALL\n  SELECT\n    LineName AS line_name,\n    Country AS country,\n    OwnedBy AS organization_name\n  FROM KeihanRailwayLines\n  UNION ALL\n  SELECT\n    LineName AS line_name,\n    CountryOfOperation AS country,\n    OperatingAgency AS organization_name\n  FROM RailwayLine\n  UNION ALL\n  SELECT\n    LineName AS line_name,\n    CountryOfOperation AS country,\n    OwnershipEntity AS organization_name\n  FROM RailwayLine\n  UNION ALL\n  SELECT\n    Line_Name AS line_name,\n    Country AS country,\n    Line_Operator AS organization_name\n  FROM Connects_With\n  UNION ALL\n  SELECT\n    Line_Name AS line_name,\n    Country AS country,\n    Owned_By AS organization_name\n  FROM Connects_With\n  UNION ALL\n  SELECT\n    RouteLabel AS line_name,\n    Country AS country,\n    ServiceOperator AS organization_name\n  FROM StadtbahnRouteDetails\n  UNION ALL\n  SELECT\n    Route_Label AS line_name,\n    Country AS country,\n    Route_Operator AS organization_name\n  FROM S_Bahn_Route_Details\n  UNION ALL\n  SELECT\n    ServiceName AS line_name,\n    Country AS country,\n    ServiceOperator AS organization_name\n  FROM RailServiceRoutes\n  UNION ALL\n  SELECT\n    ServiceLabel AS line_name,\n    Country AS country,\n    Operator AS organization_name\n  FROM SBahnServiceRoutes\n  UNION ALL\n  SELECT\n    ServiceLabel AS line_name,\n    Country AS country,\n    ServiceOperator AS organization_name\n  FROM RerVaudServiceRoutes\n  UNION ALL\n  SELECT\n    ROUTE_LABEL AS line_name,\n    COUNTRY_OF_OPERATION AS country,\n    ROUTE_OPERATOR AS organization_name\n  FROM METRO_TRAM_ROUTE_DETAILS\n  UNION ALL\n  SELECT\n    ROUTE_LABEL AS line_name,\n    COUNTRY_OF_OPERATION AS country,\n    ROUTE_OWNER AS organization_name\n  FROM METRO_TRAM_ROUTE_DETAILS\n), deduped_pairs AS (\n  SELECT DISTINCT\n    line_name,\n    country,\n    organization_name\n  FROM line_org_pairs\n  WHERE\n    NOT line_name IS NULL\n    AND line_name <> ''\n    AND NOT organization_name IS NULL\n    AND organization_name <> ''\n)\nSELECT\n  organization_name,\n  COUNT(DISTINCT line_name) AS line_count\nFROM deduped_pairs\nGROUP BY\n  organization_name\nORDER BY\n  line_count DESC,\n  organization_name\nLIMIT 100",
+    "difficulty": "hard",
+    "difficulty_tags": [
+      "misnaming",
+      "column_mismatch",
+      "vertical_table_mismatch",
+      "missing_computation",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "Connects_With",
+      "JapaneseRailwayLines",
+      "KeihanRailwayLines",
+      "METRO_TRAM_ROUTE_DETAILS",
+      "RailServiceRoutes",
+      "railway_lines_01",
+      "RailwayLine",
+      "RailwayLine_01",
+      "RailwayLines",
+      "RerVaudServiceRoutes",
+      "S_Bahn_Route_Details",
+      "SBahnServiceRoutes",
+      "StadtbahnRouteDetails"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  ROW_NUMBER() OVER (ORDER BY social_media_followers DESC, operator_name) AS reach_rank,\n  operator_name,\n  country,\n  operator_type,\n  social_media_followers\nFROM operators\nWHERE\n  NOT operator_name IS NULL\n  AND NOT country IS NULL\n  AND NOT operator_type IS NULL\n  AND NOT social_media_followers IS NULL\nORDER BY\n  social_media_followers DESC,\n  operator_name",
+    "golden_query": "WITH all_operators AS (\n  SELECT\n    AgencyName AS operator_name,\n    Country AS country,\n    AgencyType AS operator_type,\n    CAST(SocialMediaFollowers AS BIGINT) AS social_media_followers\n  FROM TransportationAgencyOperators\n  UNION ALL\n  SELECT\n    Airline_Name AS operator_name,\n    Country_Of_Origin AS country,\n    Entity_Type AS operator_type,\n    CAST(Social_Media_Followers AS BIGINT) AS social_media_followers\n  FROM Airline_Operators\n  UNION ALL\n  SELECT\n    AirlineName AS operator_name,\n    CountryOfOrigin AS country,\n    EntityType AS operator_type,\n    CAST(SocialMediaFollowers AS BIGINT) AS social_media_followers\n  FROM AirlineOperations\n  UNION ALL\n  SELECT\n    AIRLINE_NAME AS operator_name,\n    COUNTRY_OF_ORIGIN AS country,\n    ENTITY_TYPE AS operator_type,\n    CAST(SOCIAL_MEDIA_FOLLOWERS AS BIGINT) AS social_media_followers\n  FROM AIRLINE_OPERATIONS\n  UNION ALL\n  SELECT\n    Airline_Name AS operator_name,\n    Country_Of_Origin AS country,\n    Entity_Type AS operator_type,\n    CAST(Social_Media_Followers AS BIGINT) AS social_media_followers\n  FROM Airline_Operations_01\n  UNION ALL\n  SELECT\n    Agency_Name AS operator_name,\n    Country_Of_Origin AS country,\n    Agency_Type AS operator_type,\n    CAST(Social_Media_Followers AS BIGINT) AS social_media_followers\n  FROM International_Standards_Agencies\n  UNION ALL\n  SELECT\n    Airline_Name AS operator_name,\n    Country_Of_Origin AS country,\n    Airline_Type AS operator_type,\n    CAST(Social_Media_Followers AS BIGINT) AS social_media_followers\n  FROM Airline_Parent_Company\n), ranked_operators AS (\n  SELECT DISTINCT\n    operator_name,\n    country,\n    operator_type,\n    social_media_followers\n  FROM all_operators\n  WHERE\n    NOT operator_name IS NULL\n    AND NOT country IS NULL\n    AND NOT operator_type IS NULL\n    AND NOT social_media_followers IS NULL\n)\nSELECT\n  ROW_NUMBER() OVER (ORDER BY social_media_followers DESC, operator_name) AS reach_rank,\n  operator_name,\n  country,\n  operator_type,\n  social_media_followers\nFROM ranked_operators\nORDER BY\n  social_media_followers DESC,\n  operator_name",
+    "difficulty": "medium",
+    "difficulty_tags": [
+      "misnaming",
+      "vertical_table_mismatch",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "AIRLINE_OPERATIONS",
+      "Airline_Operations_01",
+      "Airline_Operators",
+      "Airline_Parent_Company",
+      "AirlineOperations",
+      "International_Standards_Agencies",
+      "TransportationAgencyOperators"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  water_body_name,\n  water_body_type,\n  country,\n  drainage_basin\nFROM water_bodies\nWHERE\n  NOT country IS NULL AND NOT drainage_basin IS NULL\nORDER BY\n  country,\n  drainage_basin,\n  water_body_name\nLIMIT 100",
+    "golden_query": "WITH all_water_bodies AS (\n  SELECT\n    water_body_name AS body_name,\n    water_body_instance AS body_type,\n    country AS country,\n    drainage_basin AS drainage_basin\n  FROM ferry_port_water_bodies\n  UNION ALL\n  SELECT\n    Water_Body_Name AS body_name,\n    Water_Body_Type AS body_type,\n    COALESCE(NULLIF(Bordering_Country, ''), NULLIF(Basin_Country, '')) AS country,\n    Drainage_Basin_Name AS drainage_basin\n  FROM Global_Water_Bodies\n  UNION ALL\n  SELECT\n    river_name AS body_name,\n    water_body_type AS body_type,\n    country_name AS country,\n    drainage_basin_name AS drainage_basin\n  FROM european_waterways\n), normalized AS (\n  SELECT DISTINCT\n    NULLIF(body_name, '') AS body_name,\n    NULLIF(body_type, '') AS body_type,\n    NULLIF(country, '') AS country,\n    NULLIF(drainage_basin, '') AS drainage_basin\n  FROM all_water_bodies\n)\nSELECT\n  body_name AS water_body_name,\n  body_type AS water_body_type,\n  country AS country,\n  drainage_basin AS drainage_basin\nFROM normalized\nWHERE\n  NOT country IS NULL AND NOT drainage_basin IS NULL\nORDER BY\n  country,\n  drainage_basin,\n  body_name\nLIMIT 100",
+    "difficulty": "medium",
+    "difficulty_tags": [
+      "misnaming",
+      "column_mismatch",
+      "vertical_table_mismatch",
+      "missing_computation",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "european_waterways",
+      "ferry_port_water_bodies",
+      "Global_Water_Bodies"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  citizenship,\n  occupation,\n  employer,\n  COUNT(*) AS designer_count\nFROM designers\nWHERE\n  NOT citizenship IS NULL AND NOT occupation IS NULL AND NOT employer IS NULL\nGROUP BY\n  citizenship,\n  occupation,\n  employer\nORDER BY\n  citizenship,\n  occupation,\n  employer",
+    "golden_query": "WITH all_designers AS (\n  SELECT\n    nationality AS citizenship,\n    profession AS occupation,\n    current_employer AS employer,\n    designer_name AS person_name\n  FROM v6_engine_designers\n  UNION ALL\n  SELECT\n    Citizenship AS citizenship,\n    Profession AS occupation,\n    AssociatedCompany AS employer,\n    EngineerName AS person_name\n  FROM AerospaceEngineers\n)\nSELECT\n  citizenship,\n  occupation,\n  employer,\n  COUNT(DISTINCT person_name) AS designer_count\nFROM all_designers\nWHERE\n  NOT citizenship IS NULL AND NOT occupation IS NULL AND NOT employer IS NULL\nGROUP BY\n  citizenship,\n  occupation,\n  employer\nORDER BY\n  citizenship,\n  occupation,\n  employer",
+    "difficulty": "easy",
+    "difficulty_tags": [
+      "misnaming",
+      "vertical_table_mismatch"
+    ],
+    "required_tables": [
+      "AerospaceEngineers",
+      "v6_engine_designers"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT DISTINCT\n  governing_body_name,\n  country,\n  governing_body_type,\n  jurisdiction,\n  owned_asset,\n  official_website\nFROM governing_body_assets\nWHERE\n  NOT owned_asset IS NULL\nORDER BY\n  governing_body_name,\n  owned_asset",
+    "golden_query": "WITH governing_bodies AS (\n  SELECT\n    AuthorityName AS governing_body_name,\n    CountryOfOperation AS country,\n    TypeOfAuthority AS governing_body_type,\n    JurisdictionArea AS jurisdiction,\n    AssetsOwned AS owned_asset,\n    OfficialWebsiteUrl AS official_website\n  FROM RailwayAuthority\n)\nSELECT DISTINCT\n  governing_body_name,\n  country,\n  governing_body_type,\n  jurisdiction,\n  owned_asset,\n  official_website\nFROM governing_bodies\nWHERE\n  NOT owned_asset IS NULL\nORDER BY\n  governing_body_name,\n  owned_asset",
+    "difficulty": "easy",
+    "difficulty_tags": [
+      "misnaming"
+    ],
+    "required_tables": [
+      "RailwayAuthority"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  country,\n  maintaining_entity,\n  COUNT(*) AS overlapping_route_count,\n  COUNT(DISTINCT overlap_route) AS distinct_overlap_partner_count\nFROM routes\nWHERE\n  NOT route IS NULL\n  AND NOT country IS NULL\n  AND NOT maintaining_entity IS NULL\n  AND NOT overlap_route IS NULL\nGROUP BY\n  country,\n  maintaining_entity\nORDER BY\n  country,\n  maintaining_entity",
+    "golden_query": "WITH all_overlaps AS (\n  SELECT\n    RouteName AS route_name,\n    Country AS country,\n    MaintainingAuthority AS maintaining_entity,\n    PartiallyCoincidentRoute AS overlapping_route\n  FROM NationalRouteDetails\n  UNION ALL\n  SELECT\n    Label AS route_name,\n    Country AS country,\n    Maintained_By AS maintaining_entity,\n    Partially_Coincident_With AS overlapping_route\n  FROM Coinciding_Routes_Details\n  UNION ALL\n  SELECT\n    Route_Name AS route_name,\n    Country AS country,\n    Maintaining_Authority AS maintaining_entity,\n    Partially_Coincident_With AS overlapping_route\n  FROM Route_Coincidence_Details\n  UNION ALL\n  SELECT\n    RouteLabel AS route_name,\n    Country AS country,\n    MaintainingAuthority AS maintaining_entity,\n    CoincidingRoute AS overlapping_route\n  FROM NationalRoutesCoincidingWithRoute165\n  UNION ALL\n  SELECT\n    RouteLabel AS route_name,\n    Country AS country,\n    COALESCE(MaintainingAuthority, RouteOwner) AS maintaining_entity,\n    COALESCE(PartiallyCoincidingRoute, CoincidingRoute) AS overlapping_route\n  FROM CoincidingRoutesDetails\n  UNION ALL\n  SELECT\n    route_name AS route_name,\n    country AS country,\n    COALESCE(maintaining_authority, route_owner) AS maintaining_entity,\n    coinciding_route AS overlapping_route\n  FROM national_routes_coinciding_with_route_349\n  UNION ALL\n  SELECT\n    Route_Label AS route_name,\n    Country AS country,\n    Maintaining_Authority AS maintaining_entity,\n    Coinciding_Routes AS overlapping_route\n  FROM National_Routes_Coinciding_With_Route_166\n), dedup AS (\n  SELECT DISTINCT\n    route_name,\n    country,\n    maintaining_entity,\n    overlapping_route\n  FROM all_overlaps\n  WHERE\n    NOT route_name IS NULL\n    AND NOT country IS NULL\n    AND NOT maintaining_entity IS NULL\n    AND NOT overlapping_route IS NULL\n)\nSELECT\n  country AS country,\n  maintaining_entity AS maintaining_entity,\n  COUNT(*) AS overlapping_route_count,\n  COUNT(DISTINCT overlapping_route) AS distinct_overlap_partner_count\nFROM dedup\nGROUP BY\n  country,\n  maintaining_entity\nORDER BY\n  country,\n  maintaining_entity",
+    "difficulty": "medium",
+    "difficulty_tags": [
+      "misnaming",
+      "column_mismatch",
+      "vertical_table_mismatch"
+    ],
+    "required_tables": [
+      "Coinciding_Routes_Details",
+      "CoincidingRoutesDetails",
+      "National_Routes_Coinciding_With_Route_166",
+      "national_routes_coinciding_with_route_349",
+      "NationalRouteDetails",
+      "NationalRoutesCoincidingWithRoute165",
+      "Route_Coincidence_Details"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  alliance_name,\n  member_airline,\n  reward_program_name,\n  program_operator\nFROM alliance_member_reward_programs\nWHERE\n  NOT alliance_name IS NULL\n  AND NOT member_airline IS NULL\n  AND NOT reward_program_name IS NULL\n  AND NOT program_operator IS NULL\nORDER BY\n  alliance_name,\n  member_airline",
+    "golden_query": "WITH alliance_members AS (\n  SELECT DISTINCT\n    AllianceName AS alliance_name,\n    AirlineName AS airline_name,\n    FrequentFlyerProgram AS reward_program_name\n  FROM SkyTeamMemberAirlines\n  WHERE\n    NOT AllianceName IS NULL\n    AND NOT AirlineName IS NULL\n    AND NOT FrequentFlyerProgram IS NULL\n  UNION\n  SELECT DISTINCT\n    alliance_name AS alliance_name,\n    airline_name AS airline_name,\n    frequent_flyer_program AS reward_program_name\n  FROM oneworld_member_airlines\n  WHERE\n    NOT alliance_name IS NULL\n    AND NOT airline_name IS NULL\n    AND NOT frequent_flyer_program IS NULL\n  UNION\n  SELECT DISTINCT\n    AllianceMembership AS alliance_name,\n    AirlineName AS airline_name,\n    LoyaltyProgram AS reward_program_name\n  FROM AirlineOperations\n  WHERE\n    NOT AllianceMembership IS NULL\n    AND NOT AirlineName IS NULL\n    AND NOT LoyaltyProgram IS NULL\n  UNION\n  SELECT DISTINCT\n    ALLIANCE_MEMBERSHIP AS alliance_name,\n    AIRLINE_NAME AS airline_name,\n    LOYALTY_PROGRAM AS reward_program_name\n  FROM AIRLINE_OPERATIONS\n  WHERE\n    NOT ALLIANCE_MEMBERSHIP IS NULL\n    AND NOT AIRLINE_NAME IS NULL\n    AND NOT LOYALTY_PROGRAM IS NULL\n  UNION\n  SELECT DISTINCT\n    Alliance_Membership AS alliance_name,\n    Airline_Name AS airline_name,\n    Frequent_Flyer_Program AS reward_program_name\n  FROM Airline_Operations_01\n  WHERE\n    NOT Alliance_Membership IS NULL\n    AND NOT Airline_Name IS NULL\n    AND NOT Frequent_Flyer_Program IS NULL\n), reward_programs AS (\n  SELECT DISTINCT\n    Program_Name AS reward_program_name,\n    Airline_Operator AS program_operator\n  FROM Frequent_Flyer_Programs_01\n  WHERE\n    NOT Program_Name IS NULL AND NOT Airline_Operator IS NULL\n  UNION\n  SELECT DISTINCT\n    ProgramName AS reward_program_name,\n    OperatingAirline AS program_operator\n  FROM FrequentFlyerPrograms\n  WHERE\n    NOT ProgramName IS NULL AND NOT OperatingAirline IS NULL\n  UNION\n  SELECT DISTINCT\n    ProgramName AS reward_program_name,\n    AirlineOperator AS program_operator\n  FROM FrequentFlyerPrograms_01\n  WHERE\n    NOT ProgramName IS NULL AND NOT AirlineOperator IS NULL\n  UNION\n  SELECT DISTINCT\n    program_name AS reward_program_name,\n    operating_airline AS program_operator\n  FROM frequent_flyer_programs\n  WHERE\n    NOT program_name IS NULL AND NOT operating_airline IS NULL\n)\nSELECT DISTINCT\n  am.alliance_name AS alliance_name,\n  am.airline_name AS member_airline,\n  am.reward_program_name AS reward_program_name,\n  rp.program_operator AS program_operator\nFROM alliance_members AS am\nJOIN reward_programs AS rp\n  ON am.reward_program_name = rp.reward_program_name\nORDER BY\n  alliance_name,\n  member_airline",
+    "difficulty": "medium",
+    "difficulty_tags": [
+      "misnaming",
+      "horizontal_table_mismatch",
+      "vertical_table_mismatch"
+    ],
+    "required_tables": [
+      "AIRLINE_OPERATIONS",
+      "Airline_Operations_01",
+      "AirlineOperations",
+      "frequent_flyer_programs",
+      "Frequent_Flyer_Programs_01",
+      "FrequentFlyerPrograms",
+      "FrequentFlyerPrograms_01",
+      "oneworld_member_airlines",
+      "SkyTeamMemberAirlines"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  service_name,\n  service_type,\n  operator_name,\n  country,\n  parent_system,\n  terminus_station\nFROM passenger_services\nWHERE\n  NOT service_name IS NULL\n  AND NOT service_type IS NULL\n  AND NOT operator_name IS NULL\n  AND NOT country IS NULL\n  AND NOT parent_system IS NULL\nORDER BY\n  parent_system,\n  service_name\nLIMIT 100",
+    "golden_query": "WITH service_itineraries AS (\n  SELECT\n    ServiceLabel AS service_name,\n    ServiceType AS service_type,\n    Operator AS operator_name,\n    Country AS country,\n    COALESCE(TransportNetwork, NetworkPart) AS parent_system,\n    TerminusStation AS terminus_station\n  FROM SBahnServiceRoutes\n  UNION ALL\n  SELECT\n    ServiceLabel AS service_name,\n    RouteType AS service_type,\n    ServiceOperator AS operator_name,\n    Country AS country,\n    COALESCE(TransportNetwork, NetworkPart) AS parent_system,\n    TerminusStation AS terminus_station\n  FROM RerVaudServiceRoutes\n  UNION ALL\n  SELECT\n    RouteLabel AS service_name,\n    ServiceType AS service_type,\n    ServiceOperator AS operator_name,\n    Country AS country,\n    TransportNetworkName AS parent_system,\n    RouteTerminus AS terminus_station\n  FROM StadtbahnRouteDetails\n  UNION ALL\n  SELECT\n    ROUTE_LABEL AS service_name,\n    SERVICE_TYPE AS service_type,\n    ROUTE_OPERATOR AS operator_name,\n    COUNTRY_OF_OPERATION AS country,\n    TRANSPORT_NETWORK AS parent_system,\n    ROUTE_TERMINUS AS terminus_station\n  FROM METRO_TRAM_ROUTE_DETAILS\n  UNION ALL\n  SELECT\n    ServiceName AS service_name,\n    ServiceType AS service_type,\n    ServiceOperator AS operator_name,\n    Country AS country,\n    COALESCE(TransportNetwork, NetworkPartOf) AS parent_system,\n    TerminusStation AS terminus_station\n  FROM RailServiceRoutes\n)\nSELECT DISTINCT\n  service_name,\n  service_type,\n  operator_name,\n  country,\n  parent_system,\n  terminus_station\nFROM service_itineraries\nWHERE\n  NOT service_name IS NULL\n  AND NOT service_type IS NULL\n  AND NOT operator_name IS NULL\n  AND NOT country IS NULL\n  AND NOT parent_system IS NULL\nORDER BY\n  parent_system,\n  service_name\nLIMIT 100",
+    "difficulty": "medium",
+    "difficulty_tags": [
+      "misnaming",
+      "column_mismatch",
+      "vertical_table_mismatch",
+      "missing_computation"
+    ],
+    "required_tables": [
+      "METRO_TRAM_ROUTE_DETAILS",
+      "RailServiceRoutes",
+      "RerVaudServiceRoutes",
+      "SBahnServiceRoutes",
+      "StadtbahnRouteDetails"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  vessel_class_name,\n  vessel_type,\n  operating_navy,\n  service_entry_year,\n  service_retirement_year,\n  service_retirement_year - service_entry_year AS service_span_years\nFROM vessel_classes\nWHERE\n  NOT service_entry_year IS NULL AND NOT service_retirement_year IS NULL\nORDER BY\n  service_entry_year,\n  vessel_class_name",
+    "golden_query": "WITH all_classes AS (\n  SELECT\n    VesselClassName AS vessel_class,\n    COALESCE(VesselSubclass, VesselType) AS vessel_type,\n    OperatingNavy AS operating_navy,\n    ServiceEntryDate AS service_entry_raw,\n    ServiceRetirementDate AS service_retirement_raw\n  FROM NavalVesselClasses\n  UNION ALL\n  SELECT\n    ClassName AS vessel_class,\n    VesselType AS vessel_type,\n    OperatingNavy AS operating_navy,\n    ServiceEntryDate AS service_entry_raw,\n    ServiceRetirementDate AS service_retirement_raw\n  FROM NavalVesselClasses_02\n  UNION ALL\n  SELECT\n    class_name AS vessel_class,\n    COALESCE(subclass_type, classification_type) AS vessel_type,\n    operating_navy AS operating_navy,\n    service_entry_date AS service_entry_raw,\n    service_retirement_date AS service_retirement_raw\n  FROM naval_vessel_classes_01\n), parsed_classes AS (\n  SELECT\n    vessel_class,\n    vessel_type,\n    operating_navy,\n    TRY_CAST(REGEXP_EXTRACT(service_entry_raw, '([0-9]{4})', 1) AS INT) AS service_entry_year,\n    TRY_CAST(REGEXP_EXTRACT(service_retirement_raw, '([0-9]{4})', 1) AS INT) AS service_retirement_year\n  FROM all_classes\n  WHERE\n    NOT vessel_class IS NULL\n    AND NOT service_entry_raw IS NULL\n    AND service_entry_raw <> ''\n    AND NOT service_retirement_raw IS NULL\n    AND service_retirement_raw <> ''\n    AND NOT TRY_CAST(REGEXP_EXTRACT(service_entry_raw, '([0-9]{4})', 1) AS INT) IS NULL\n    AND NOT TRY_CAST(REGEXP_EXTRACT(service_retirement_raw, '([0-9]{4})', 1) AS INT) IS NULL\n), deduplicated_classes AS (\n  SELECT\n    vessel_class,\n    MIN(vessel_type) AS vessel_type,\n    MIN(operating_navy) AS operating_navy,\n    service_entry_year,\n    service_retirement_year\n  FROM parsed_classes\n  GROUP BY\n    vessel_class,\n    service_entry_year,\n    service_retirement_year\n)\nSELECT\n  vessel_class AS vessel_class_name,\n  vessel_type,\n  operating_navy,\n  service_entry_year,\n  service_retirement_year,\n  service_retirement_year - service_entry_year AS service_span_years\nFROM deduplicated_classes\nORDER BY\n  service_entry_year,\n  vessel_class_name",
+    "difficulty": "medium",
+    "difficulty_tags": [
+      "misnaming",
+      "column_mismatch",
+      "vertical_table_mismatch",
+      "missing_computation",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "naval_vessel_classes_01",
+      "NavalVesselClasses",
+      "NavalVesselClasses_02"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  vessel_class_name,\n  lineage_direction,\n  related_class_name\nFROM vessel_class_lineage\nWHERE\n  NOT vessel_class_name IS NULL AND NOT related_class_name IS NULL\nORDER BY\n  vessel_class_name,\n  lineage_direction,\n  related_class_name",
+    "golden_query": "WITH all_classes AS (\n  SELECT\n    VesselClassName AS class_name,\n    PredecessorClass AS predecessor_class,\n    SuccessorClass AS successor_class\n  FROM NavalVesselClasses\n  UNION\n  SELECT\n    class_name,\n    predecessor_class,\n    successor_class\n  FROM naval_vessel_classes_01\n  UNION\n  SELECT\n    VESSEL_CLASS_NAME AS class_name,\n    PREDECESSOR_CLASS AS predecessor_class,\n    SUCCESSOR_CLASS AS successor_class\n  FROM NAVAL_VESSEL_CLASSES\n  UNION\n  SELECT\n    VesselClassName AS class_name,\n    CAST(NULL AS TEXT) AS predecessor_class,\n    SuccessorClass AS successor_class\n  FROM NavalVesselClasses_01\n), lineage_links AS (\n  SELECT\n    class_name AS vessel_class_name,\n    'predecessor' AS lineage_direction,\n    predecessor_class AS related_class_name\n  FROM all_classes\n  WHERE\n    NOT class_name IS NULL AND NOT predecessor_class IS NULL\n  UNION\n  SELECT\n    class_name AS vessel_class_name,\n    'successor' AS lineage_direction,\n    successor_class AS related_class_name\n  FROM all_classes\n  WHERE\n    NOT class_name IS NULL AND NOT successor_class IS NULL\n)\nSELECT\n  vessel_class_name,\n  lineage_direction,\n  related_class_name\nFROM lineage_links\nORDER BY\n  vessel_class_name,\n  lineage_direction,\n  related_class_name",
+    "difficulty": "medium",
+    "difficulty_tags": [
+      "misnaming",
+      "column_mismatch",
+      "vertical_table_mismatch",
+      "missing_computation"
+    ],
+    "required_tables": [
+      "NAVAL_VESSEL_CLASSES",
+      "naval_vessel_classes_01",
+      "NavalVesselClasses",
+      "NavalVesselClasses_01"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  countries.country_name,\n  COUNT(*) AS home_port_count,\n  countries.maritime_identification_digits\nFROM countries\nJOIN home_ports\n  ON home_ports.country_id = countries.country_id\nWHERE\n  NOT countries.maritime_identification_digits IS NULL\nGROUP BY\n  countries.country_name,\n  countries.maritime_identification_digits\nORDER BY\n  countries.country_name",
+    "golden_query": "WITH home_ports AS (\n  SELECT\n    Country AS country_name,\n    PortName AS port_name\n  FROM SwedishHeritageShipHomePorts\n  WHERE\n    NOT Country IS NULL AND NOT PortName IS NULL\n  UNION\n  SELECT\n    COUNTRY AS country_name,\n    PORT_NAME AS port_name\n  FROM LIFEBOAT_HOME_PORT_REGISTRY\n  WHERE\n    NOT COUNTRY IS NULL AND NOT PORT_NAME IS NULL\n), countries_with_ports AS (\n  SELECT\n    country_name,\n    COUNT(DISTINCT port_name) AS home_port_count\n  FROM home_ports\n  GROUP BY\n    country_name\n), country_ids AS (\n  SELECT\n    Country_Name AS country_name,\n    Maritime_Id_Digits AS maritime_id_digits\n  FROM Country_Profiles\n  WHERE\n    NOT Country_Name IS NULL AND NOT Maritime_Id_Digits IS NULL\n  UNION ALL\n  SELECT\n    COUNTRY_NAME AS country_name,\n    MARITIME_IDENTIFICATION_DIGITS AS maritime_id_digits\n  FROM REGIONAL_COUNTRY_PROFILE\n  WHERE\n    NOT COUNTRY_NAME IS NULL AND NOT MARITIME_IDENTIFICATION_DIGITS IS NULL\n  UNION ALL\n  SELECT\n    country_name,\n    maritime_identification_digits AS maritime_id_digits\n  FROM country_profile\n  WHERE\n    NOT country_name IS NULL AND NOT maritime_identification_digits IS NULL\n  UNION ALL\n  SELECT\n    Country_Name AS country_name,\n    Maritime_Identification_Digits AS maritime_id_digits\n  FROM Country_Information\n  WHERE\n    NOT Country_Name IS NULL AND NOT Maritime_Identification_Digits IS NULL\n  UNION ALL\n  SELECT\n    Country_Name AS country_name,\n    Maritime_Identification_Digits AS maritime_id_digits\n  FROM Country_Information_01\n  WHERE\n    NOT Country_Name IS NULL AND NOT Maritime_Identification_Digits IS NULL\n), country_ids_dedup AS (\n  SELECT\n    country_name,\n    MIN(TRY_CAST(maritime_id_digits AS BIGINT)) AS maritime_identification_digits\n  FROM country_ids\n  GROUP BY\n    country_name\n)\nSELECT\n  p.country_name AS country_name,\n  p.home_port_count AS home_port_count,\n  c.maritime_identification_digits AS maritime_identification_digits\nFROM countries_with_ports AS p\nJOIN country_ids_dedup AS c\n  ON p.country_name = c.country_name\nWHERE\n  NOT c.maritime_identification_digits IS NULL\nORDER BY\n  p.country_name",
+    "difficulty": "medium",
+    "difficulty_tags": [
+      "misnaming",
+      "vertical_table_mismatch",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "Country_Information",
+      "Country_Information_01",
+      "country_profile",
+      "Country_Profiles",
+      "LIFEBOAT_HOME_PORT_REGISTRY",
+      "REGIONAL_COUNTRY_PROFILE",
+      "SwedishHeritageShipHomePorts"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  country_name,\n  iso2_code,\n  continent,\n  capital_city,\n  population,\n  nominal_gdp_usd,\n  gdp_per_capita_usd,\n  area_sq_km,\n  population_density_per_sq_km,\n  unemployment_rate_pct,\n  currency,\n  road_traffic_side,\n  rail_traffic_side,\n  calling_code,\n  mains_voltage,\n  plug_type\nFROM countries\nWHERE\n  NOT country_name IS NULL\n  AND NOT iso2_code IS NULL\n  AND NOT continent IS NULL\n  AND NOT capital_city IS NULL\n  AND NOT population IS NULL\n  AND NOT nominal_gdp_usd IS NULL\n  AND NOT gdp_per_capita_usd IS NULL\n  AND NOT area_sq_km IS NULL\n  AND NOT population_density_per_sq_km IS NULL\n  AND NOT unemployment_rate_pct IS NULL\n  AND NOT currency IS NULL\n  AND NOT road_traffic_side IS NULL\n  AND NOT rail_traffic_side IS NULL\n  AND NOT calling_code IS NULL\n  AND NOT mains_voltage IS NULL\n  AND NOT plug_type IS NULL\n  AND population > 0\n  AND nominal_gdp_usd > 0\n  AND area_sq_km > 0\nORDER BY\n  country_name\nLIMIT 100",
+    "golden_query": "WITH all_profiles AS (\n  SELECT\n    Country_Name AS country_name,\n    Iso_Alpha_2_Code AS iso_alpha2,\n    Iso_Alpha_3_Code AS iso_alpha3,\n    Continent AS continent,\n    Capital_City AS capital_city,\n    CAST(Population AS DOUBLE) AS population,\n    CAST(Nominal_Gdp AS DOUBLE) AS nominal_gdp,\n    CAST(Area AS DOUBLE) AS area_sq_km,\n    Currency AS currency,\n    Driving_Side AS driving_side,\n    Railway_Traffic_Side AS railway_traffic_side,\n    CAST(Country_Calling_Code AS DOUBLE) AS calling_code,\n    CAST(Mains_Voltage AS DOUBLE) AS mains_voltage,\n    Plug_Type AS plug_type,\n    CAST(Unemployment_Rate AS DOUBLE) AS unemployment_rate,\n    1 AS source_priority\n  FROM Country_Profiles\n  UNION ALL\n  SELECT\n    COUNTRY_NAME AS country_name,\n    ISO_3166_1_ALPHA_2_CODE AS iso_alpha2,\n    ISO_3166_1_ALPHA_3_CODE AS iso_alpha3,\n    CONTINENT_NAME AS continent,\n    CAPITAL_CITY AS capital_city,\n    CAST(POPULATION_COUNT AS DOUBLE) AS population,\n    CAST(NOMINAL_GDP AS DOUBLE) AS nominal_gdp,\n    CAST(TOTAL_AREA AS DOUBLE) AS area_sq_km,\n    NATIONAL_CURRENCY AS currency,\n    DRIVING_SIDE AS driving_side,\n    RAILWAY_TRAFFIC_SIDE AS railway_traffic_side,\n    CAST(COUNTRY_CALLING_CODE AS DOUBLE) AS calling_code,\n    CAST(MAINS_VOLTAGE AS DOUBLE) AS mains_voltage,\n    ELECTRICAL_PLUG_STANDARD AS plug_type,\n    CAST(UNEMPLOYMENT_RATE_PERCENTAGE AS DOUBLE) AS unemployment_rate,\n    2 AS source_priority\n  FROM REGIONAL_COUNTRY_PROFILE\n  UNION ALL\n  SELECT\n    country_name,\n    iso_3166_1_alpha_2_code AS iso_alpha2,\n    iso_3166_1_alpha_3_code AS iso_alpha3,\n    continent,\n    capital_city,\n    CAST(population_count AS DOUBLE) AS population,\n    CAST(nominal_gdp AS DOUBLE) AS nominal_gdp,\n    CAST(land_area AS DOUBLE) AS area_sq_km,\n    national_currency AS currency,\n    driving_side,\n    railway_traffic_side,\n    CAST(country_calling_code AS DOUBLE) AS calling_code,\n    CAST(mains_voltage AS DOUBLE) AS mains_voltage,\n    electrical_plug_standard AS plug_type,\n    CAST(unemployment_rate AS DOUBLE) AS unemployment_rate,\n    5 AS source_priority\n  FROM country_profile\n  UNION ALL\n  SELECT\n    Country_Name AS country_name,\n    Iso_3166_1_Alpha_2_Code AS iso_alpha2,\n    Iso_3166_1_Alpha_3_Code AS iso_alpha3,\n    Continent AS continent,\n    Capital_City AS capital_city,\n    CAST(Total_Population AS DOUBLE) AS population,\n    CAST(Nominal_Gdp AS DOUBLE) AS nominal_gdp,\n    CAST(Total_Area AS DOUBLE) AS area_sq_km,\n    National_Currency AS currency,\n    Driving_Side AS driving_side,\n    Railway_Traffic_Side AS railway_traffic_side,\n    CAST(International_Calling_Code AS DOUBLE) AS calling_code,\n    CAST(Standard_Mains_Voltage AS DOUBLE) AS mains_voltage,\n    Electrical_Plug_Standard AS plug_type,\n    CAST(National_Unemployment_Rate AS DOUBLE) AS unemployment_rate,\n    4 AS source_priority\n  FROM Country_Information\n  UNION ALL\n  SELECT\n    Country_Name AS country_name,\n    Iso3166alpha2code AS iso_alpha2,\n    Iso3166alpha3code AS iso_alpha3,\n    Continent AS continent,\n    Capital_City AS capital_city,\n    CAST(Population AS DOUBLE) AS population,\n    CAST(Nominal_Gdp AS DOUBLE) AS nominal_gdp,\n    CAST(Area AS DOUBLE) AS area_sq_km,\n    Currency AS currency,\n    Driving_Side AS driving_side,\n    Railway_Traffic_Side AS railway_traffic_side,\n    CAST(Country_Calling_Code AS DOUBLE) AS calling_code,\n    CAST(Mains_Voltage AS DOUBLE) AS mains_voltage,\n    Electrical_Plug_Type AS plug_type,\n    CAST(Unemployment_Rate AS DOUBLE) AS unemployment_rate,\n    3 AS source_priority\n  FROM Country_Information_01\n), country_rollup AS (\n  SELECT\n    country_name,\n    ARG_MIN(iso_alpha2, source_priority) FILTER(WHERE\n      NOT iso_alpha2 IS NULL) AS iso_alpha2,\n    ARG_MIN(continent, source_priority) FILTER(WHERE\n      NOT continent IS NULL) AS continent,\n    ARG_MIN(capital_city, source_priority) FILTER(WHERE\n      NOT capital_city IS NULL) AS capital_city,\n    ARG_MIN(population, source_priority) FILTER(WHERE\n      NOT population IS NULL) AS population,\n    ARG_MIN(nominal_gdp, source_priority) FILTER(WHERE\n      NOT nominal_gdp IS NULL) AS nominal_gdp,\n    ARG_MIN(area_sq_km, source_priority) FILTER(WHERE\n      NOT area_sq_km IS NULL) AS area_sq_km,\n    ARG_MIN(currency, source_priority) FILTER(WHERE\n      NOT currency IS NULL) AS currency,\n    ARG_MIN(driving_side, source_priority) FILTER(WHERE\n      NOT driving_side IS NULL) AS driving_side,\n    ARG_MIN(railway_traffic_side, source_priority) FILTER(WHERE\n      NOT railway_traffic_side IS NULL) AS railway_traffic_side,\n    ARG_MIN(calling_code, source_priority) FILTER(WHERE\n      NOT calling_code IS NULL) AS calling_code,\n    ARG_MIN(mains_voltage, source_priority) FILTER(WHERE\n      NOT mains_voltage IS NULL) AS mains_voltage,\n    ARG_MIN(plug_type, source_priority) FILTER(WHERE\n      NOT plug_type IS NULL) AS plug_type,\n    ARG_MIN(unemployment_rate, source_priority) FILTER(WHERE\n      NOT unemployment_rate IS NULL) AS unemployment_rate\n  FROM all_profiles\n  GROUP BY\n    country_name\n)\nSELECT\n  country_name AS country_name,\n  iso_alpha2 AS iso2_code,\n  continent AS continent,\n  capital_city AS capital_city,\n  CAST(population AS BIGINT) AS population,\n  CAST(nominal_gdp AS BIGINT) AS nominal_gdp_usd,\n  ROUND(nominal_gdp / population, 2) AS gdp_per_capita_usd,\n  ROUND(area_sq_km, 2) AS area_sq_km,\n  ROUND(population / area_sq_km, 2) AS population_density_per_sq_km,\n  ROUND(unemployment_rate, 2) AS unemployment_rate_pct,\n  currency AS currency,\n  driving_side AS road_traffic_side,\n  railway_traffic_side AS rail_traffic_side,\n  CAST(calling_code AS BIGINT) AS calling_code,\n  CAST(mains_voltage AS BIGINT) AS mains_voltage,\n  plug_type AS plug_type\nFROM country_rollup\nWHERE\n  NOT country_name IS NULL\n  AND NOT iso_alpha2 IS NULL\n  AND NOT continent IS NULL\n  AND NOT capital_city IS NULL\n  AND NOT population IS NULL\n  AND population > 0\n  AND NOT nominal_gdp IS NULL\n  AND nominal_gdp > 0\n  AND NOT area_sq_km IS NULL\n  AND area_sq_km > 0\n  AND NOT unemployment_rate IS NULL\n  AND NOT currency IS NULL\n  AND NOT driving_side IS NULL\n  AND NOT railway_traffic_side IS NULL\n  AND NOT calling_code IS NULL\n  AND NOT mains_voltage IS NULL\n  AND NOT plug_type IS NULL\nORDER BY\n  country_name\nLIMIT 100",
+    "difficulty": "medium",
+    "difficulty_tags": [
+      "misnaming",
+      "column_mismatch",
+      "vertical_table_mismatch",
+      "missing_computation",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "Country_Information",
+      "Country_Information_01",
+      "country_profile",
+      "Country_Profiles",
+      "REGIONAL_COUNTRY_PROFILE"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  country_name,\n  water_body_name,\n  water_body_type\nFROM water_bodies\nWHERE\n  NOT country_name IS NULL\n  AND NOT water_body_type IS NULL\n  AND country_name IN (\n    SELECT DISTINCT\n      country_name\n    FROM home_ports\n  )\nORDER BY\n  country_name,\n  water_body_name",
+    "golden_query": "WITH home_port_countries AS (\n  SELECT DISTINCT\n    country\n  FROM (\n    SELECT\n      Country AS country\n    FROM SwedishHeritageShipHomePorts\n    WHERE\n      NOT Country IS NULL\n    UNION ALL\n    SELECT\n      COUNTRY AS country\n    FROM LIFEBOAT_HOME_PORT_REGISTRY\n    WHERE\n      NOT COUNTRY IS NULL\n  ) AS hp\n), water_body_countries AS (\n  SELECT\n    water_body_name AS water_body_name,\n    water_body_instance AS water_body_type,\n    country AS country\n  FROM ferry_port_water_bodies\n  WHERE\n    NOT water_body_name IS NULL\n    AND NOT water_body_instance IS NULL\n    AND NOT country IS NULL\n  UNION\n  SELECT\n    water_body_name AS water_body_name,\n    water_body_instance AS water_body_type,\n    basin_country AS country\n  FROM ferry_port_water_bodies\n  WHERE\n    NOT water_body_name IS NULL\n    AND NOT water_body_instance IS NULL\n    AND NOT basin_country IS NULL\n  UNION\n  SELECT\n    Water_Body_Name AS water_body_name,\n    Water_Body_Type AS water_body_type,\n    Basin_Country AS country\n  FROM Global_Water_Bodies\n  WHERE\n    NOT Water_Body_Name IS NULL\n    AND NOT Water_Body_Type IS NULL\n    AND NOT Basin_Country IS NULL\n  UNION\n  SELECT\n    Water_Body_Name AS water_body_name,\n    Water_Body_Type AS water_body_type,\n    Bordering_Country AS country\n  FROM Global_Water_Bodies\n  WHERE\n    NOT Water_Body_Name IS NULL\n    AND NOT Water_Body_Type IS NULL\n    AND NOT Bordering_Country IS NULL\n  UNION\n  SELECT\n    river_name AS water_body_name,\n    water_body_type AS water_body_type,\n    country_name AS country\n  FROM european_waterways\n  WHERE\n    NOT river_name IS NULL\n    AND NOT water_body_type IS NULL\n    AND NOT country_name IS NULL\n)\nSELECT DISTINCT\n  w.country AS country_name,\n  w.water_body_name AS water_body_name,\n  w.water_body_type AS water_body_type\nFROM water_body_countries AS w\nJOIN home_port_countries AS h\n  ON w.country = h.country\nORDER BY\n  country_name,\n  water_body_name",
+    "difficulty": "medium",
+    "difficulty_tags": [
+      "misnaming",
+      "column_mismatch",
+      "vertical_table_mismatch"
+    ],
+    "required_tables": [
+      "european_waterways",
+      "ferry_port_water_bodies",
+      "Global_Water_Bodies",
+      "LIFEBOAT_HOME_PORT_REGISTRY",
+      "SwedishHeritageShipHomePorts"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  manufacturer_name,\n  COUNT(DISTINCT registered_vessel_id) AS registered_vessel_count,\n  COUNT(DISTINCT vessel_class_id) AS vessel_class_count,\n  COUNT(DISTINCT registered_vessel_id) + COUNT(DISTINCT vessel_class_id) AS total_appearances\nFROM manufacturer_appearances\nWHERE\n  NOT manufacturer_name IS NULL\nGROUP BY\n  manufacturer_name\nORDER BY\n  total_appearances DESC,\n  manufacturer_name ASC\nLIMIT 100",
+    "golden_query": "WITH ship_records AS (\n  SELECT\n    ShipManufacturer AS manufacturer_name,\n    CASE\n      WHEN NOT ImoNumber IS NULL\n      THEN 'IMO:' || CAST(CAST(ImoNumber AS BIGINT) AS TEXT)\n      WHEN NOT ShipName IS NULL\n      THEN 'NAME:' || ShipName\n    END AS vessel_key\n  FROM RegisteredShips_01\n  UNION ALL\n  SELECT\n    shipbuilder AS manufacturer_name,\n    CASE\n      WHEN NOT imo_number IS NULL\n      THEN 'IMO:' || CAST(CAST(imo_number AS BIGINT) AS TEXT)\n      WHEN NOT ship_name IS NULL\n      THEN 'NAME:' || ship_name\n    END AS vessel_key\n  FROM registered_ships_01\n  UNION ALL\n  SELECT\n    Shipbuilder AS manufacturer_name,\n    CASE\n      WHEN NOT Imo_Number IS NULL\n      THEN 'IMO:' || CAST(CAST(Imo_Number AS BIGINT) AS TEXT)\n      WHEN NOT Ship_Name IS NULL\n      THEN 'NAME:' || Ship_Name\n    END AS vessel_key\n  FROM Registered_Ships\n  UNION ALL\n  SELECT\n    ShipManufacturer AS manufacturer_name,\n    CASE\n      WHEN NOT ImoNumber IS NULL\n      THEN 'IMO:' || CAST(CAST(ImoNumber AS BIGINT) AS TEXT)\n      WHEN NOT ShipName IS NULL\n      THEN 'NAME:' || ShipName\n    END AS vessel_key\n  FROM RegisteredShips_02\n  UNION ALL\n  SELECT\n    Shipbuilder AS manufacturer_name,\n    CASE\n      WHEN NOT Imo_Number IS NULL\n      THEN 'IMO:' || CAST(CAST(Imo_Number AS BIGINT) AS TEXT)\n      WHEN NOT Ship_Name IS NULL\n      THEN 'NAME:' || Ship_Name\n    END AS vessel_key\n  FROM Registered_Ships_Details\n  UNION ALL\n  SELECT\n    ShipManufacturer AS manufacturer_name,\n    CASE\n      WHEN NOT ImoNumber IS NULL\n      THEN 'IMO:' || CAST(CAST(ImoNumber AS BIGINT) AS TEXT)\n      WHEN NOT ShipName IS NULL\n      THEN 'NAME:' || ShipName\n    END AS vessel_key\n  FROM RegisteredShips\n  UNION ALL\n  SELECT\n    SHIP_MANUFACTURER AS manufacturer_name,\n    CASE\n      WHEN NOT IMO_NUMBER IS NULL\n      THEN 'IMO:' || CAST(CAST(IMO_NUMBER AS BIGINT) AS TEXT)\n      WHEN NOT SHIP_NAME IS NULL\n      THEN 'NAME:' || SHIP_NAME\n    END AS vessel_key\n  FROM REGISTERED_SHIPS_DETAILS_01\n), ship_counts AS (\n  SELECT\n    manufacturer_name,\n    COUNT(DISTINCT vessel_key) AS registered_vessel_count\n  FROM ship_records\n  WHERE\n    NOT manufacturer_name IS NULL AND NOT vessel_key IS NULL\n  GROUP BY\n    manufacturer_name\n), class_records AS (\n  SELECT\n    Shipyard AS manufacturer_name,\n    ClassName AS class_name\n  FROM NavalVesselClasses_02\n  UNION ALL\n  SELECT\n    VesselManufacturer AS manufacturer_name,\n    VesselClassName AS class_name\n  FROM NavalVesselClasses\n  UNION ALL\n  SELECT\n    shipbuilder AS manufacturer_name,\n    class_name AS class_name\n  FROM naval_vessel_classes_01\n  UNION ALL\n  SELECT\n    VesselManufacturer AS manufacturer_name,\n    VesselClassName AS class_name\n  FROM NavalVesselClasses_01\n  UNION ALL\n  SELECT\n    VESSEL_MANUFACTURER AS manufacturer_name,\n    VESSEL_CLASS_NAME AS class_name\n  FROM NAVAL_VESSEL_CLASSES\n), class_counts AS (\n  SELECT\n    manufacturer_name,\n    COUNT(DISTINCT class_name) AS vessel_class_count\n  FROM class_records\n  WHERE\n    NOT manufacturer_name IS NULL AND NOT class_name IS NULL\n  GROUP BY\n    manufacturer_name\n)\nSELECT\n  COALESCE(s.manufacturer_name, c.manufacturer_name) AS manufacturer_name,\n  COALESCE(s.registered_vessel_count, 0) AS registered_vessel_count,\n  COALESCE(c.vessel_class_count, 0) AS vessel_class_count,\n  COALESCE(s.registered_vessel_count, 0) + COALESCE(c.vessel_class_count, 0) AS total_appearances\nFROM ship_counts AS s\nFULL OUTER JOIN class_counts AS c\n  ON s.manufacturer_name = c.manufacturer_name\nORDER BY\n  total_appearances DESC,\n  manufacturer_name\nLIMIT 100",
+    "difficulty": "hard",
+    "difficulty_tags": [
+      "misnaming",
+      "column_mismatch",
+      "horizontal_table_mismatch",
+      "vertical_table_mismatch",
+      "missing_computation",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "NAVAL_VESSEL_CLASSES",
+      "naval_vessel_classes_01",
+      "NavalVesselClasses",
+      "NavalVesselClasses_01",
+      "NavalVesselClasses_02",
+      "Registered_Ships",
+      "registered_ships_01",
+      "Registered_Ships_Details",
+      "REGISTERED_SHIPS_DETAILS_01",
+      "RegisteredShips",
+      "RegisteredShips_01",
+      "RegisteredShips_02"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  administrative_territory,\n  RANK() OVER (PARTITION BY country, administrative_territory ORDER BY length_meters DESC) AS length_rank,\n  street_name,\n  street_type,\n  country,\n  length_meters\nFROM thoroughfares\nWHERE\n  NOT length_meters IS NULL\nORDER BY\n  administrative_territory,\n  length_rank,\n  street_name\nLIMIT 100",
+    "golden_query": "WITH all_streets AS (\n  SELECT\n    Street_Name AS street_name,\n    Administrative_Entity AS administrative_territory,\n    Country AS country,\n    Street_Type AS street_type,\n    Street_Length AS length_meters\n  FROM Paris_Streets\n  UNION\n  SELECT\n    street_name,\n    COALESCE(district, administrative_entity) AS administrative_territory,\n    country,\n    street_type,\n    street_length_km * 1000.0 AS length_meters\n  FROM tehran_metro_street_details\n  UNION\n  SELECT\n    MotorwayName AS street_name,\n    AdministrativeArea AS administrative_territory,\n    Country AS country,\n    RoadType AS street_type,\n    MotorwayLengthKm * 1000.0 AS length_meters\n  FROM MotorwaysManagedByNationalHighways\n  UNION\n  SELECT\n    RouteName AS street_name,\n    AdministrativeTerritory AS administrative_territory,\n    Country AS country,\n    RouteType AS street_type,\n    RouteLengthKm * 1000.0 AS length_meters\n  FROM NationalRouteDetails\n), ranked_streets AS (\n  SELECT\n    administrative_territory,\n    street_name,\n    street_type,\n    country,\n    length_meters,\n    RANK() OVER (PARTITION BY country, administrative_territory ORDER BY length_meters DESC) AS length_rank\n  FROM all_streets\n  WHERE\n    NOT length_meters IS NULL\n)\nSELECT\n  administrative_territory AS administrative_territory,\n  length_rank AS length_rank,\n  street_name AS street_name,\n  street_type AS street_type,\n  country AS country,\n  length_meters AS length_meters\nFROM ranked_streets\nORDER BY\n  administrative_territory,\n  length_rank,\n  street_name\nLIMIT 100",
+    "difficulty": "medium",
+    "difficulty_tags": [
+      "misnaming",
+      "column_mismatch",
+      "vertical_table_mismatch",
+      "missing_computation",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "MotorwaysManagedByNationalHighways",
+      "NationalRouteDetails",
+      "Paris_Streets",
+      "tehran_metro_street_details"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  COALESCE(r.country, s.country) AS country,\n  r.route_corridors,\n  s.street_segments,\n  CASE\n    WHEN NOT r.route_corridors IS NULL AND NOT s.street_segments IS NULL\n    THEN ROUND(s.street_segments * 1.0 / r.route_corridors, 2)\n  END AS street_segments_per_route\nFROM route_corridors_by_country AS r\nFULL OUTER JOIN street_segments_by_country AS s\n  ON r.country = s.country\nORDER BY\n  country",
+    "golden_query": "WITH route_corridors AS (\n  SELECT DISTINCT\n    route_name,\n    country\n  FROM (\n    SELECT\n      RoadLabel AS route_name,\n      Country AS country\n    FROM ConnectsWith\n    UNION ALL\n    SELECT\n      LABEL AS route_name,\n      COUNTRY AS country\n    FROM CONNECTS_WITH_01\n    UNION ALL\n    SELECT\n      ROAD_NAME AS route_name,\n      COUNTRY AS country\n    FROM CONNECTS_WITH_02\n    UNION ALL\n    SELECT\n      Line_Name AS route_name,\n      Country AS country\n    FROM Connects_With\n    UNION ALL\n    SELECT\n      LineName AS route_name,\n      Country AS country\n    FROM RailwayLines\n    UNION ALL\n    SELECT\n      LINE_NAME AS route_name,\n      COUNTRY AS country\n    FROM RAILWAY_LINES\n    UNION ALL\n    SELECT\n      line_name AS route_name,\n      country AS country\n    FROM railway_lines_01\n    UNION ALL\n    SELECT\n      LineName AS route_name,\n      Country AS country\n    FROM RailwayLine_01\n    UNION ALL\n    SELECT\n      LineName AS route_name,\n      Country AS country\n    FROM JapaneseRailwayLines\n    UNION ALL\n    SELECT\n      LineName AS route_name,\n      Country AS country\n    FROM KeihanRailwayLines\n    UNION ALL\n    SELECT\n      LineName AS route_name,\n      CountryOfOperation AS country\n    FROM RailwayLine\n    UNION ALL\n    SELECT\n      RouteName AS route_name,\n      Country AS country\n    FROM NationalRouteDetails\n    UNION ALL\n    SELECT\n      MotorwayName AS route_name,\n      Country AS country\n    FROM MotorwaysManagedByNationalHighways\n  ) AS routes\n  WHERE\n    NOT route_name IS NULL AND NOT country IS NULL\n), street_segments AS (\n  SELECT DISTINCT\n    street_name,\n    country\n  FROM (\n    SELECT\n      StreetName AS street_name,\n      Country AS country\n    FROM TramStreetLocations\n    UNION ALL\n    SELECT\n      STREET_LABEL AS street_name,\n      COUNTRY AS country\n    FROM ROSTOCK_STREET_DETAILS\n    UNION ALL\n    SELECT\n      Street_Name AS street_name,\n      Country AS country\n    FROM Paris_Streets\n    UNION ALL\n    SELECT\n      street_name AS street_name,\n      country AS country\n    FROM tehran_metro_street_details\n  ) AS streets\n  WHERE\n    NOT street_name IS NULL AND NOT country IS NULL\n), route_counts AS (\n  SELECT\n    country,\n    COUNT(*) AS route_corridors\n  FROM route_corridors\n  GROUP BY\n    country\n), street_counts AS (\n  SELECT\n    country,\n    COUNT(*) AS street_segments\n  FROM street_segments\n  GROUP BY\n    country\n)\nSELECT\n  COALESCE(r.country, s.country) AS country,\n  r.route_corridors AS route_corridors,\n  s.street_segments AS street_segments,\n  CASE\n    WHEN NOT r.route_corridors IS NULL AND NOT s.street_segments IS NULL\n    THEN ROUND(s.street_segments * 1.0 / r.route_corridors, 2)\n  END AS street_segments_per_route\nFROM route_counts AS r\nFULL OUTER JOIN street_counts AS s\n  ON r.country = s.country\nORDER BY\n  country",
+    "difficulty": "hard",
+    "difficulty_tags": [
+      "misnaming",
+      "vertical_table_mismatch",
+      "missing_computation"
+    ],
+    "required_tables": [
+      "Connects_With",
+      "CONNECTS_WITH_01",
+      "CONNECTS_WITH_02",
+      "ConnectsWith",
+      "JapaneseRailwayLines",
+      "KeihanRailwayLines",
+      "MotorwaysManagedByNationalHighways",
+      "NationalRouteDetails",
+      "Paris_Streets",
+      "RAILWAY_LINES",
+      "railway_lines_01",
+      "RailwayLine",
+      "RailwayLine_01",
+      "RailwayLines",
+      "ROSTOCK_STREET_DETAILS",
+      "tehran_metro_street_details",
+      "TramStreetLocations"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  railway_line_name,\n  country,\n  operator_name,\n  track_gauge,\n  opening_date\nFROM railway_lines\nWHERE\n  NOT country IS NULL\n  AND NOT operator_name IS NULL\n  AND NOT track_gauge IS NULL\n  AND NOT opening_date IS NULL\nORDER BY\n  country,\n  railway_line_name\nLIMIT 100",
+    "golden_query": "WITH all_lines AS (\n  SELECT\n    line_name AS line_name,\n    country AS country,\n    operator_name AS operator_name,\n    track_gauge AS track_gauge,\n    official_opening_date AS opening_date\n  FROM railway_lines_01\n  UNION ALL\n  SELECT\n    LineName AS line_name,\n    Country AS country,\n    COALESCE(LineOperator, LineOwner) AS operator_name,\n    TrackGauge AS track_gauge,\n    OfficialOpeningDate AS opening_date\n  FROM RailwayLines\n  UNION ALL\n  SELECT\n    LineName AS line_name,\n    Country AS country,\n    COALESCE(LineOperator, LineOwner) AS operator_name,\n    TrackGauge AS track_gauge,\n    OfficialOpeningDate AS opening_date\n  FROM JapaneseRailwayLines\n  UNION ALL\n  SELECT\n    LineName AS line_name,\n    Country AS country,\n    COALESCE(OperatingCompany, OwnerCompany) AS operator_name,\n    TrackGauge AS track_gauge,\n    OfficialOpeningDate AS opening_date\n  FROM RailwayLine_01\n  UNION ALL\n  SELECT\n    LineName AS line_name,\n    Country AS country,\n    COALESCE(OperatorName, OwnedBy) AS operator_name,\n    TrackGauge AS track_gauge,\n    OfficialOpeningDate AS opening_date\n  FROM KeihanRailwayLines\n  UNION ALL\n  SELECT\n    LineName AS line_name,\n    CountryOfOperation AS country,\n    COALESCE(OperatingAgency, OwnershipEntity) AS operator_name,\n    CAST(TrackGaugeMm AS TEXT) AS track_gauge,\n    OfficialOpeningDate AS opening_date\n  FROM RailwayLine\n  UNION ALL\n  SELECT\n    Line_Name AS line_name,\n    Country AS country,\n    Line_Operator AS operator_name,\n    Track_Gauge AS track_gauge,\n    Official_Opening_Date AS opening_date\n  FROM Connects_With\n  UNION ALL\n  SELECT\n    ServiceName AS line_name,\n    Country AS country,\n    ServiceOperator AS operator_name,\n    TrackGauge AS track_gauge,\n    OfficialOpeningDate AS opening_date\n  FROM RailwayServiceItinerary\n)\nSELECT DISTINCT\n  line_name AS railway_line_name,\n  country AS country,\n  operator_name AS operator_name,\n  track_gauge AS track_gauge,\n  opening_date AS opening_date\nFROM all_lines\nWHERE\n  NOT country IS NULL\n  AND NOT operator_name IS NULL\n  AND NOT track_gauge IS NULL\n  AND NOT opening_date IS NULL\nORDER BY\n  country,\n  railway_line_name\nLIMIT 100",
+    "difficulty": "hard",
+    "difficulty_tags": [
+      "misnaming",
+      "column_mismatch",
+      "vertical_table_mismatch",
+      "missing_computation",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "Connects_With",
+      "JapaneseRailwayLines",
+      "KeihanRailwayLines",
+      "railway_lines_01",
+      "RailwayLine",
+      "RailwayLine_01",
+      "RailwayLines",
+      "RailwayServiceItinerary"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT DISTINCT\n  p.place_name,\n  p.administrative_area,\n  p.country_name,\n  p.population,\n  p.area_sq_km\nFROM places AS p\nJOIN hub_services AS hs\n  ON hs.place_id = p.place_id\nWHERE\n  NOT p.place_name IS NULL\n  AND NOT p.country_name IS NULL\n  AND NOT p.population IS NULL\n  AND NOT p.area_sq_km IS NULL\nORDER BY\n  p.country_name,\n  p.place_name",
+    "golden_query": "WITH places AS (\n  SELECT\n    CITY_NAME AS place_name,\n    COALESCE(STATE, DISTRICT) AS administrative_area,\n    COUNTRY AS country_name,\n    POPULATION AS population,\n    AREA AS area_sq_km,\n    1 AS source_priority\n  FROM PLACE_SERVED_BY_TRANSPORT_HUB\n  UNION ALL\n  SELECT\n    CITY_NAME AS place_name,\n    ADMINISTRATIVE_ENTITY AS administrative_area,\n    COUNTRY_NAME AS country_name,\n    POPULATION_COUNT AS population,\n    AREA_SQ_KM AS area_sq_km,\n    2 AS source_priority\n  FROM PLACE_SERVED_BY_TRANSPORT_HUB_01\n  UNION ALL\n  SELECT\n    CITY_NAME AS place_name,\n    ADMINISTRATIVE_REGION AS administrative_area,\n    COUNTRY_NAME AS country_name,\n    POPULATION AS population,\n    AREA_KM2 AS area_sq_km,\n    3 AS source_priority\n  FROM AIRPORT_SCHEDULED_SERVICE_DESTINATIONS\n  UNION ALL\n  SELECT\n    CityName AS place_name,\n    AdministrativeRegion AS administrative_area,\n    CountryName AS country_name,\n    PopulationTotal AS population,\n    AreaSqKm AS area_sq_km,\n    4 AS source_priority\n  FROM AirportServedCities\n  UNION ALL\n  SELECT\n    municipality_name AS place_name,\n    administrative_entity AS administrative_area,\n    country_name AS country_name,\n    population_count AS population,\n    area_sq_km AS area_sq_km,\n    5 AS source_priority\n  FROM municipalities_served_by_airports\n  UNION ALL\n  SELECT\n    MunicipalityName AS place_name,\n    AdministrativeEntity AS administrative_area,\n    CountryName AS country_name,\n    PopulationCount AS population,\n    AreaSqKm AS area_sq_km,\n    6 AS source_priority\n  FROM MunicipalitiesServedByAirports\n), ranked_places AS (\n  SELECT\n    place_name,\n    administrative_area,\n    country_name,\n    population,\n    area_sq_km,\n    ROW_NUMBER() OVER (\n      PARTITION BY LOWER(place_name), LOWER(country_name)\n      ORDER BY source_priority, population DESC, area_sq_km DESC\n    ) AS rn\n  FROM places\n  WHERE\n    NOT place_name IS NULL\n    AND NOT country_name IS NULL\n    AND NOT population IS NULL\n    AND NOT area_sq_km IS NULL\n)\nSELECT\n  place_name AS place_name,\n  administrative_area AS administrative_area,\n  country_name AS country_name,\n  CAST(population AS BIGINT) AS population,\n  area_sq_km AS area_sq_km\nFROM ranked_places\nWHERE\n  rn = 1\nORDER BY\n  country_name,\n  place_name",
+    "difficulty": "medium",
+    "difficulty_tags": [
+      "misnaming",
+      "column_mismatch",
+      "horizontal_table_mismatch",
+      "vertical_table_mismatch",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "AIRPORT_SCHEDULED_SERVICE_DESTINATIONS",
+      "AirportServedCities",
+      "municipalities_served_by_airports",
+      "MunicipalitiesServedByAirports",
+      "PLACE_SERVED_BY_TRANSPORT_HUB",
+      "PLACE_SERVED_BY_TRANSPORT_HUB_01"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  race_name,\n  current_stage,\n  stage_number,\n  stage_date,\n  starting_point,\n  ending_point,\n  previous_stage,\n  next_stage\nFROM road_bicycle_racing_stages\nWHERE\n  NOT race_name IS NULL\n  AND NOT current_stage IS NULL\n  AND NOT stage_number IS NULL\n  AND NOT stage_date IS NULL\n  AND NOT starting_point IS NULL\n  AND NOT ending_point IS NULL\n  AND NOT previous_stage IS NULL\n  AND NOT next_stage IS NULL\nORDER BY\n  race_name,\n  stage_date,\n  current_stage\nLIMIT 100",
+    "golden_query": "WITH unified_stages AS (\n  SELECT\n    stage_label AS stage_label,\n    event_series AS race_name,\n    CAST(stage_number AS TEXT) AS stage_number,\n    event_date AS stage_date,\n    start_point AS start_point,\n    end_point AS end_point,\n    previous_stage AS previous_stage,\n    next_stage AS next_stage,\n    sport_type AS sport_type\n  FROM giro_d_italia_stages_from_sanremo\n  UNION ALL\n  SELECT\n    STAGE_LABEL AS stage_label,\n    TOUR_NAME AS race_name,\n    CAST(STAGE_NUMBER AS TEXT) AS stage_number,\n    STAGE_DATE AS stage_date,\n    START_POINT AS start_point,\n    END_POINT AS end_point,\n    PREVIOUS_STAGE AS previous_stage,\n    NEXT_STAGE AS next_stage,\n    SPORT_TYPE AS sport_type\n  FROM TOUR_DE_FRANCE_STAGES\n  UNION ALL\n  SELECT\n    Stage_Label AS stage_label,\n    Tour_Edition AS race_name,\n    CAST(Stage_Number AS TEXT) AS stage_number,\n    Stage_Date AS stage_date,\n    Start_Point AS start_point,\n    End_Point AS end_point,\n    Previous_Stage AS previous_stage,\n    Next_Stage AS next_stage,\n    Sport_Type AS sport_type\n  FROM Tour_De_France_Stages_01\n  UNION ALL\n  SELECT\n    StageLabel AS stage_label,\n    RaceEdition AS race_name,\n    CAST(StageNumber AS TEXT) AS stage_number,\n    StageDate AS stage_date,\n    StartPoint AS start_point,\n    EndPoint AS end_point,\n    PreviousStage AS previous_stage,\n    NextStage AS next_stage,\n    SportType AS sport_type\n  FROM GiroDItaliaStagesFromPotenza\n  UNION ALL\n  SELECT\n    StageLabel AS stage_label,\n    TourEdition AS race_name,\n    CAST(StageNumber AS TEXT) AS stage_number,\n    StageDate AS stage_date,\n    StartPoint AS start_point,\n    EndPoint AS end_point,\n    PreviousStage AS previous_stage,\n    NextStage AS next_stage,\n    SportType AS sport_type\n  FROM TourDeFranceStageDetails\n  UNION ALL\n  SELECT\n    StageLabel AS stage_label,\n    TourName AS race_name,\n    CAST(StageNumber AS TEXT) AS stage_number,\n    StageDate AS stage_date,\n    StartingPoint AS start_point,\n    DestinationPoint AS end_point,\n    PreviousStage AS previous_stage,\n    NextStage AS next_stage,\n    SportType AS sport_type\n  FROM CyclingStages\n), deduped AS (\n  SELECT DISTINCT\n    race_name,\n    stage_label,\n    stage_number,\n    stage_date,\n    start_point,\n    end_point,\n    previous_stage,\n    next_stage\n  FROM unified_stages\n  WHERE\n    sport_type = 'road bicycle racing'\n    AND NOT race_name IS NULL\n    AND NOT stage_label IS NULL\n    AND NOT stage_number IS NULL\n    AND NOT stage_date IS NULL\n    AND NOT start_point IS NULL\n    AND NOT end_point IS NULL\n    AND NOT previous_stage IS NULL\n    AND NOT next_stage IS NULL\n)\nSELECT\n  race_name AS race_name,\n  stage_label AS current_stage,\n  stage_number AS stage_number,\n  stage_date AS stage_date,\n  start_point AS starting_point,\n  end_point AS ending_point,\n  previous_stage AS previous_stage,\n  next_stage AS next_stage\nFROM deduped\nORDER BY\n  race_name,\n  stage_date,\n  current_stage\nLIMIT 100",
+    "difficulty": "medium",
+    "difficulty_tags": [
+      "misnaming",
+      "vertical_table_mismatch",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "CyclingStages",
+      "giro_d_italia_stages_from_sanremo",
+      "GiroDItaliaStagesFromPotenza",
+      "TOUR_DE_FRANCE_STAGES",
+      "Tour_De_France_Stages_01",
+      "TourDeFranceStageDetails"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  country_name,\n  maritime_id_digits,\n  active_hub_count\nFROM countries\nWHERE\n  NOT country_name IS NULL\n  AND NOT maritime_id_digits IS NULL\n  AND active_hub_count > 0\nORDER BY\n  country_name ASC",
+    "golden_query": "WITH raw_countries AS (\n  SELECT\n    Country_Name AS country_name,\n    TRY_CAST(Maritime_Id_Digits AS BIGINT) AS maritime_id_digits\n  FROM Country_Profiles\n  UNION ALL\n  SELECT\n    COUNTRY_NAME AS country_name,\n    TRY_CAST(MARITIME_IDENTIFICATION_DIGITS AS BIGINT) AS maritime_id_digits\n  FROM REGIONAL_COUNTRY_PROFILE\n  UNION ALL\n  SELECT\n    country_name,\n    TRY_CAST(maritime_identification_digits AS BIGINT) AS maritime_id_digits\n  FROM country_profile\n  UNION ALL\n  SELECT\n    Country_Name AS country_name,\n    TRY_CAST(Maritime_Identification_Digits AS BIGINT) AS maritime_id_digits\n  FROM Country_Information\n  UNION ALL\n  SELECT\n    Country_Name AS country_name,\n    TRY_CAST(Maritime_Identification_Digits AS BIGINT) AS maritime_id_digits\n  FROM Country_Information_01\n), country_mid AS (\n  SELECT\n    LOWER(country_name) AS country_key,\n    MIN(country_name) AS country_name,\n    MAX(maritime_id_digits) AS maritime_id_digits\n  FROM raw_countries\n  WHERE\n    NOT maritime_id_digits IS NULL\n  GROUP BY\n    LOWER(country_name)\n), raw_airports AS (\n  SELECT\n    AirportName AS airport_name,\n    Country AS country_name,\n    OperationalStatus AS status\n  FROM SkyTeamAirportHubs\n  UNION ALL\n  SELECT\n    airport_name,\n    country,\n    current_status AS status\n  FROM airport_information\n  UNION ALL\n  SELECT\n    AirportName AS airport_name,\n    CountryName AS country_name,\n    OperationalStatus AS status\n  FROM AirportDetails\n  UNION ALL\n  SELECT\n    airport_name,\n    country,\n    current_status AS status\n  FROM oneworld_airport_details\n  UNION ALL\n  SELECT\n    Airport_Name AS airport_name,\n    Country_Name AS country_name,\n    Current_Status AS status\n  FROM Cargo_Airline_Airport_Details\n  UNION ALL\n  SELECT\n    AirportName AS airport_name,\n    Country AS country_name,\n    CurrentStatus AS status\n  FROM AirportInformation\n  UNION ALL\n  SELECT\n    AirportName AS airport_name,\n    Country AS country_name,\n    OperationalStatus AS status\n  FROM AirportScheduledDestinations\n  UNION ALL\n  SELECT\n    AirportName AS airport_name,\n    Country AS country_name,\n    OperationalStatus AS status\n  FROM ScheduledServiceDestinations\n  UNION ALL\n  SELECT\n    AirportName AS airport_name,\n    Country AS country_name,\n    OperationalStatus AS status\n  FROM ScheduledServiceDestination\n  UNION ALL\n  SELECT\n    AIRPORT_NAME AS airport_name,\n    COUNTRY AS country_name,\n    OPERATIONAL_STATUS AS status\n  FROM AIRPORT_SCHEDULED_DESTINATIONS\n  UNION ALL\n  SELECT\n    AIRPORT_NAME AS airport_name,\n    COUNTRY AS country_name,\n    OPERATIONAL_STATUS AS status\n  FROM AIRPORT_SERVICE_DESTINATIONS\n  UNION ALL\n  SELECT\n    AIRPORT_NAME AS airport_name,\n    COUNTRY AS country_name,\n    USAGE_STATUS AS status\n  FROM AIRPORT_SERVICE_DESTINATIONS_01\n), active_airport_hubs AS (\n  SELECT\n    LOWER(country_name) AS country_key,\n    COUNT(DISTINCT airport_name) AS active_hub_count\n  FROM raw_airports\n  WHERE\n    NOT country_name IS NULL AND NOT airport_name IS NULL AND LOWER(status) = 'in use'\n  GROUP BY\n    LOWER(country_name)\n)\nSELECT\n  c.country_name AS country_name,\n  c.maritime_id_digits AS maritime_id_digits,\n  a.active_hub_count AS active_hub_count\nFROM country_mid AS c\nJOIN active_airport_hubs AS a\n  ON c.country_key = a.country_key\nORDER BY\n  c.country_name",
+    "difficulty": "hard",
+    "difficulty_tags": [
+      "misnaming",
+      "horizontal_table_mismatch",
+      "vertical_table_mismatch",
+      "missing_computation",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "airport_information",
+      "AIRPORT_SCHEDULED_DESTINATIONS",
+      "AIRPORT_SERVICE_DESTINATIONS",
+      "AIRPORT_SERVICE_DESTINATIONS_01",
+      "AirportDetails",
+      "AirportInformation",
+      "AirportScheduledDestinations",
+      "Cargo_Airline_Airport_Details",
+      "Country_Information",
+      "Country_Information_01",
+      "country_profile",
+      "Country_Profiles",
+      "oneworld_airport_details",
+      "REGIONAL_COUNTRY_PROFILE",
+      "ScheduledServiceDestination",
+      "ScheduledServiceDestinations",
+      "SkyTeamAirportHubs"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  transport_network,\n  asset_name,\n  asset_category,\n  station_type,\n  asset_operator,\n  administrative_area,\n  country,\n  latitude,\n  longitude,\n  line_name,\n  service_name,\n  onestop_id\nFROM transport_assets\nWHERE\n  asset_category IN ('stop', 'terminus')\nORDER BY\n  transport_network,\n  asset_name",
+    "golden_query": "WITH unified_assets AS (\n  SELECT\n    TRANSPORT_NETWORK AS transport_network,\n    STATION_NAME AS asset_name,\n    'stop' AS asset_category,\n    STATION_TYPE AS station_type,\n    OWNER AS asset_operator,\n    ADMINISTRATIVE_ENTITY AS administrative_area,\n    COUNTRY AS country,\n    LATITUDE AS latitude,\n    LONGITUDE AS longitude,\n    RAIL_LINE AS line_name,\n    SERVICE_LINE AS service_name,\n    ONESTOP_ID AS onestop_id\n  FROM CONNECTICUT_DOT_TRAIN_STATIONS\n  UNION ALL\n  SELECT\n    Transport_Network AS transport_network,\n    Station_Name AS asset_name,\n    'terminus' AS asset_category,\n    Station_Type AS station_type,\n    Operator AS asset_operator,\n    Administrative_Entity AS administrative_area,\n    Country AS country,\n    Latitude AS latitude,\n    Longitude AS longitude,\n    Connecting_Line AS line_name,\n    Connecting_Service AS service_name,\n    Onestop_Id AS onestop_id\n  FROM Terminus\n  UNION ALL\n  SELECT\n    RAILWAY_LINE AS transport_network,\n    STATION_NAME AS asset_name,\n    'stop' AS asset_category,\n    STATION_TYPE AS station_type,\n    STATION_OPERATOR AS asset_operator,\n    ADMINISTRATIVE_ENTITY AS administrative_area,\n    COUNTRY AS country,\n    LATITUDE AS latitude,\n    LONGITUDE AS longitude,\n    RAILWAY_LINE AS line_name,\n    CAST(NULL AS TEXT) AS service_name,\n    UIC_CODE AS onestop_id\n  FROM RAILWAY_STATIONS_MANAGED_BY_SISTEMI_TERRITORIALI\n)\nSELECT DISTINCT\n  transport_network,\n  asset_name,\n  asset_category,\n  station_type,\n  asset_operator,\n  administrative_area,\n  country,\n  latitude,\n  longitude,\n  line_name,\n  service_name,\n  onestop_id\nFROM unified_assets\nORDER BY\n  transport_network,\n  asset_name",
+    "difficulty": "easy",
+    "difficulty_tags": [
+      "misnaming",
+      "vertical_table_mismatch",
+      "missing_computation",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "CONNECTICUT_DOT_TRAIN_STATIONS",
+      "RAILWAY_STATIONS_MANAGED_BY_SISTEMI_TERRITORIALI",
+      "Terminus"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT DISTINCT\n  a.airport_name,\n  a.iata_code,\n  a.country\nFROM airports AS a\nJOIN airline_hubs AS h\n  ON h.airport_id = a.airport_id\nJOIN scheduled_destinations AS d\n  ON d.airport_id = a.airport_id\nWHERE\n  NOT a.airport_name IS NULL AND NOT a.iata_code IS NULL AND NOT a.country IS NULL\nORDER BY\n  a.airport_name",
+    "golden_query": "WITH hub_airports_raw AS (\n  SELECT\n    AirportName AS airport_name,\n    IataCode AS iata_code,\n    Country AS country\n  FROM SkyTeamAirportHubs\n  UNION ALL\n  SELECT\n    airport_name AS airport_name,\n    iata_code AS iata_code,\n    country AS country\n  FROM airport_information\n  UNION ALL\n  SELECT\n    AirportName AS airport_name,\n    IataCode AS iata_code,\n    CountryName AS country\n  FROM AirportDetails\n  UNION ALL\n  SELECT\n    airport_name AS airport_name,\n    iata_code AS iata_code,\n    country AS country\n  FROM oneworld_airport_details\n  UNION ALL\n  SELECT\n    Airport_Name AS airport_name,\n    Iata_Code AS iata_code,\n    Country_Name AS country\n  FROM Cargo_Airline_Airport_Details\n  UNION ALL\n  SELECT\n    AirportName AS airport_name,\n    IataCode AS iata_code,\n    Country AS country\n  FROM AirportInformation\n), hub_airports AS (\n  SELECT\n    airport_name,\n    MIN(iata_code) AS iata_code,\n    MIN(country) AS country\n  FROM hub_airports_raw\n  WHERE\n    NOT airport_name IS NULL AND NOT iata_code IS NULL AND NOT country IS NULL\n  GROUP BY\n    airport_name\n), scheduled_destinations_raw AS (\n  SELECT\n    DestinationAirport AS airport_name\n  FROM ScheduledServiceDestination\n  UNION ALL\n  SELECT\n    ScheduledDestination AS airport_name\n  FROM ScheduledServiceDestinations\n  UNION ALL\n  SELECT\n    SCHEDULED_DESTINATION AS airport_name\n  FROM AIRPORT_SERVICE_DESTINATIONS\n  UNION ALL\n  SELECT\n    SCHEDULED_DESTINATION AS airport_name\n  FROM AIRPORT_SCHEDULED_DESTINATIONS\n  UNION ALL\n  SELECT\n    ScheduledDestination AS airport_name\n  FROM AirportScheduledDestinations\n  UNION ALL\n  SELECT\n    DESTINATION AS airport_name\n  FROM AIRPORT_SERVICE_DESTINATIONS_01\n), scheduled_destinations AS (\n  SELECT DISTINCT\n    airport_name\n  FROM scheduled_destinations_raw\n  WHERE\n    NOT airport_name IS NULL\n)\nSELECT\n  h.airport_name AS airport_name,\n  h.iata_code AS iata_code,\n  h.country AS country\nFROM hub_airports AS h\nINNER JOIN scheduled_destinations AS s\n  ON h.airport_name = s.airport_name\nORDER BY\n  airport_name",
+    "difficulty": "hard",
+    "difficulty_tags": [
+      "misnaming",
+      "vertical_table_mismatch",
+      "missing_computation"
+    ],
+    "required_tables": [
+      "airport_information",
+      "AIRPORT_SCHEDULED_DESTINATIONS",
+      "AIRPORT_SERVICE_DESTINATIONS",
+      "AIRPORT_SERVICE_DESTINATIONS_01",
+      "AirportDetails",
+      "AirportInformation",
+      "AirportScheduledDestinations",
+      "Cargo_Airline_Airport_Details",
+      "oneworld_airport_details",
+      "ScheduledServiceDestination",
+      "ScheduledServiceDestinations",
+      "SkyTeamAirportHubs"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  route_name,\n  overlap_route_count,\n  direct_connection_count,\n  CASE\n    WHEN overlap_route_count > direct_connection_count\n    THEN 'more_overlap_routes'\n    WHEN overlap_route_count < direct_connection_count\n    THEN 'more_direct_connections'\n    ELSE 'same_count'\n  END AS comparison_result\nFROM route_relationship_stats\nORDER BY\n  overlap_route_count DESC,\n  direct_connection_count DESC,\n  route_name ASC\nLIMIT 100",
+    "golden_query": "WITH overlap_edges AS (\n  SELECT DISTINCT\n    route_name,\n    related_route\n  FROM (\n    SELECT\n      RouteName AS route_name,\n      PartiallyCoincidentRoute AS related_route\n    FROM NationalRouteDetails\n    UNION ALL\n    SELECT\n      Label AS route_name,\n      Partially_Coincident_With AS related_route\n    FROM Coinciding_Routes_Details\n    UNION ALL\n    SELECT\n      Route_Name AS route_name,\n      Coincident_With_Route AS related_route\n    FROM Route_Coincidence_Details\n    UNION ALL\n    SELECT\n      Route_Name AS route_name,\n      Partially_Coincident_With AS related_route\n    FROM Route_Coincidence_Details\n    UNION ALL\n    SELECT\n      RouteLabel AS route_name,\n      CoincidingRoute AS related_route\n    FROM NationalRoutesCoincidingWithRoute165\n    UNION ALL\n    SELECT\n      RouteLabel AS route_name,\n      CoincidingRoute AS related_route\n    FROM CoincidingRoutesDetails\n    UNION ALL\n    SELECT\n      RouteLabel AS route_name,\n      PartiallyCoincidingRoute AS related_route\n    FROM CoincidingRoutesDetails\n    UNION ALL\n    SELECT\n      route_name,\n      coinciding_route AS related_route\n    FROM national_routes_coinciding_with_route_349\n    UNION ALL\n    SELECT\n      Route_Label AS route_name,\n      Coinciding_Routes AS related_route\n    FROM National_Routes_Coinciding_With_Route_166\n  ) AS x\n  WHERE\n    NOT route_name IS NULL AND NOT related_route IS NULL\n), connection_edges AS (\n  SELECT DISTINCT\n    route_name,\n    related_route\n  FROM (\n    SELECT\n      RoadLabel AS route_name,\n      ConnectedRoads AS related_route\n    FROM ConnectsWith\n    WHERE\n      LOWER(COALESCE(RoadInstance, '')) LIKE '%road%'\n    UNION ALL\n    SELECT\n      LABEL AS route_name,\n      CONNECTS_WITH AS related_route\n    FROM CONNECTS_WITH_01\n    WHERE\n      LOWER(COALESCE(INSTANCE_OF, '')) LIKE '%road%'\n    UNION ALL\n    SELECT\n      ROAD_NAME AS route_name,\n      CONNECTED_ROUTES AS related_route\n    FROM CONNECTS_WITH_02\n    WHERE\n      LOWER(COALESCE(ROAD_TYPE, '')) LIKE '%road%'\n      OR LOWER(COALESCE(ROAD_TYPE, '')) LIKE '%highway%'\n    UNION ALL\n    SELECT\n      Line_Name AS route_name,\n      Connected_Lines AS related_route\n    FROM Connects_With\n    WHERE\n      LOWER(COALESCE(Line_Instance, '')) LIKE '%road%'\n      OR LOWER(COALESCE(Line_Instance, '')) LIKE '%highway%'\n  ) AS y\n  WHERE\n    NOT route_name IS NULL AND NOT related_route IS NULL\n), overlap_counts AS (\n  SELECT\n    route_name,\n    COUNT(DISTINCT related_route) AS overlap_route_count\n  FROM overlap_edges\n  GROUP BY\n    route_name\n), connection_counts AS (\n  SELECT\n    route_name,\n    COUNT(DISTINCT related_route) AS direct_connection_count\n  FROM connection_edges\n  GROUP BY\n    route_name\n)\nSELECT\n  COALESCE(o.route_name, c.route_name) AS route_name,\n  COALESCE(o.overlap_route_count, 0) AS overlap_route_count,\n  COALESCE(c.direct_connection_count, 0) AS direct_connection_count,\n  CASE\n    WHEN COALESCE(o.overlap_route_count, 0) > COALESCE(c.direct_connection_count, 0)\n    THEN 'more_overlap_routes'\n    WHEN COALESCE(o.overlap_route_count, 0) < COALESCE(c.direct_connection_count, 0)\n    THEN 'more_direct_connections'\n    ELSE 'same_count'\n  END AS comparison_result\nFROM overlap_counts AS o\nFULL OUTER JOIN connection_counts AS c\n  ON o.route_name = c.route_name\nORDER BY\n  overlap_route_count DESC,\n  direct_connection_count DESC,\n  route_name\nLIMIT 100",
+    "difficulty": "hard",
+    "difficulty_tags": [
+      "misnaming",
+      "horizontal_table_mismatch",
+      "vertical_table_mismatch",
+      "missing_computation",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "Coinciding_Routes_Details",
+      "CoincidingRoutesDetails",
+      "Connects_With",
+      "CONNECTS_WITH_01",
+      "CONNECTS_WITH_02",
+      "ConnectsWith",
+      "National_Routes_Coinciding_With_Route_166",
+      "national_routes_coinciding_with_route_349",
+      "NationalRouteDetails",
+      "NationalRoutesCoincidingWithRoute165",
+      "Route_Coincidence_Details"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  gauge_width_category,\n  COUNT(*) AS railway_line_count\nFROM railway_lines\nWHERE\n  NOT gauge_width_category IS NULL\nGROUP BY\n  gauge_width_category\nORDER BY\n  railway_line_count DESC,\n  gauge_width_category ASC",
+    "golden_query": "WITH all_lines AS (\n  SELECT\n    country,\n    line_name,\n    track_gauge\n  FROM railway_lines_01\n  UNION ALL\n  SELECT\n    Country AS country,\n    LineName AS line_name,\n    TrackGauge AS track_gauge\n  FROM RailwayLines\n  UNION ALL\n  SELECT\n    COUNTRY AS country,\n    LINE_NAME AS line_name,\n    TRACK_GAUGE AS track_gauge\n  FROM RAILWAY_LINES\n  UNION ALL\n  SELECT\n    Country AS country,\n    LineName AS line_name,\n    TrackGauge AS track_gauge\n  FROM JapaneseRailwayLines\n  UNION ALL\n  SELECT\n    Country AS country,\n    LineName AS line_name,\n    TrackGauge AS track_gauge\n  FROM RailwayLine_01\n  UNION ALL\n  SELECT\n    Country AS country,\n    LineName AS line_name,\n    TrackGauge AS track_gauge\n  FROM KeihanRailwayLines\n  UNION ALL\n  SELECT\n    CountryOfOperation AS country,\n    LineName AS line_name,\n    TrackGaugeMm AS track_gauge\n  FROM RailwayLine\n  UNION ALL\n  SELECT\n    Country AS country,\n    Line_Name AS line_name,\n    Track_Gauge AS track_gauge\n  FROM Connects_With\n), distinct_lines AS (\n  SELECT DISTINCT\n    country,\n    line_name,\n    track_gauge\n  FROM all_lines\n  WHERE\n    NOT line_name IS NULL AND NOT track_gauge IS NULL\n), all_gauges AS (\n  SELECT\n    GaugeLabel AS gauge_label,\n    RailwayCategory AS category_text,\n    CommonsCategory AS alt_category_text,\n    GaugeSubclass AS gauge_subclass\n  FROM RailwayTrackGaugeSpecifications_01\n  UNION ALL\n  SELECT\n    GaugeLabel AS gauge_label,\n    MainCategory AS category_text,\n    CommonsCategory AS alt_category_text,\n    GaugeSubclass AS gauge_subclass\n  FROM RailwayTrackGaugeSpecifications_02\n  UNION ALL\n  SELECT\n    Gauge_Label AS gauge_label,\n    Main_Category AS category_text,\n    Commons_Category AS alt_category_text,\n    Gauge_Subclass AS gauge_subclass\n  FROM Railway_Track_Gauge_Specifications\n  UNION ALL\n  SELECT\n    GaugeLabel AS gauge_label,\n    MainCategory AS category_text,\n    CommonsCategory AS alt_category_text,\n    GaugeSubclass AS gauge_subclass\n  FROM RailwayTrackGaugeSpecifications\n), gauge_categories AS (\n  SELECT\n    gauge_label,\n    REGEXP_REPLACE(\n      COALESCE(\n        MAX(category_text) FILTER(WHERE\n          NOT category_text IS NULL),\n        MAX(alt_category_text) FILTER(WHERE\n          NOT alt_category_text IS NULL),\n        MAX(gauge_subclass) FILTER(WHERE\n          NOT gauge_subclass IS NULL),\n        gauge_label\n      ),\n      '^Category:',\n      ''\n    ) AS gauge_width_category\n  FROM all_gauges\n  GROUP BY\n    gauge_label\n)\nSELECT\n  gc.gauge_width_category AS gauge_width_category,\n  COUNT(*) AS railway_line_count\nFROM distinct_lines AS dl\nJOIN gauge_categories AS gc\n  ON dl.track_gauge = gc.gauge_label\nGROUP BY\n  gc.gauge_width_category\nORDER BY\n  railway_line_count DESC,\n  gauge_width_category",
+    "difficulty": "hard",
+    "difficulty_tags": [
+      "misnaming",
+      "column_mismatch",
+      "horizontal_table_mismatch",
+      "vertical_table_mismatch",
+      "missing_computation",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "Connects_With",
+      "JapaneseRailwayLines",
+      "KeihanRailwayLines",
+      "RAILWAY_LINES",
+      "railway_lines_01",
+      "Railway_Track_Gauge_Specifications",
+      "RailwayLine",
+      "RailwayLine_01",
+      "RailwayLines",
+      "RailwayTrackGaugeSpecifications",
+      "RailwayTrackGaugeSpecifications_01",
+      "RailwayTrackGaugeSpecifications_02"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  ROW_NUMBER() OVER (ORDER BY ship_count DESC, avg_gross_tonnage DESC, port_of_registry) AS port_rank,\n  port_of_registry,\n  ship_count,\n  avg_gross_tonnage\nFROM (\n  SELECT\n    port_of_registry,\n    COUNT(DISTINCT ship_id) AS ship_count,\n    ROUND(AVG(gross_tonnage), 2) AS avg_gross_tonnage\n  FROM ships\n  WHERE\n    NOT gross_tonnage IS NULL\n  GROUP BY\n    port_of_registry\n) AS t\nORDER BY\n  port_rank\nLIMIT 100",
+    "golden_query": "WITH all_ships AS (\n  SELECT\n    COALESCE(CAST(TRY_CAST(ImoNumber AS BIGINT) AS TEXT), ShipName) AS ship_id,\n    PortOfRegistry AS port_of_registry,\n    GrossTonnage AS gross_tonnage\n  FROM RegisteredShips_01\n  UNION ALL\n  SELECT\n    COALESCE(CAST(TRY_CAST(imo_number AS BIGINT) AS TEXT), ship_name) AS ship_id,\n    port_of_registry AS port_of_registry,\n    gross_tonnage AS gross_tonnage\n  FROM registered_ships_01\n  UNION ALL\n  SELECT\n    COALESCE(CAST(TRY_CAST(Imo_Number AS BIGINT) AS TEXT), Ship_Name) AS ship_id,\n    Port_Of_Registry AS port_of_registry,\n    Gross_Tonnage AS gross_tonnage\n  FROM Registered_Ships\n  UNION ALL\n  SELECT\n    COALESCE(CAST(TRY_CAST(ImoNumber AS BIGINT) AS TEXT), ShipName) AS ship_id,\n    PortOfRegistry AS port_of_registry,\n    GrossTonnage AS gross_tonnage\n  FROM RegisteredShips_02\n  UNION ALL\n  SELECT\n    COALESCE(CAST(TRY_CAST(Imo_Number AS BIGINT) AS TEXT), Ship_Name) AS ship_id,\n    Port_Of_Registry AS port_of_registry,\n    Gross_Tonnage AS gross_tonnage\n  FROM Registered_Ships_Details\n  UNION ALL\n  SELECT\n    COALESCE(CAST(TRY_CAST(ImoNumber AS BIGINT) AS TEXT), ShipName) AS ship_id,\n    PortOfRegistry AS port_of_registry,\n    GrossTonnage AS gross_tonnage\n  FROM RegisteredShips\n  UNION ALL\n  SELECT\n    COALESCE(CAST(TRY_CAST(IMO_NUMBER AS BIGINT) AS TEXT), SHIP_NAME) AS ship_id,\n    PORT_OF_REGISTRY AS port_of_registry,\n    GROSS_TONNAGE AS gross_tonnage\n  FROM REGISTERED_SHIPS_DETAILS_01\n), deduped_ships AS (\n  SELECT\n    ship_id,\n    port_of_registry,\n    MAX(gross_tonnage) AS gross_tonnage\n  FROM all_ships\n  WHERE\n    NOT gross_tonnage IS NULL\n  GROUP BY\n    ship_id,\n    port_of_registry\n), port_stats AS (\n  SELECT\n    port_of_registry,\n    COUNT(*) AS ship_count,\n    AVG(gross_tonnage) AS avg_gross_tonnage\n  FROM deduped_ships\n  GROUP BY\n    port_of_registry\n)\nSELECT\n  ROW_NUMBER() OVER (ORDER BY ship_count DESC, avg_gross_tonnage DESC, port_of_registry) AS port_rank,\n  port_of_registry,\n  ship_count,\n  ROUND(avg_gross_tonnage, 2) AS avg_gross_tonnage\nFROM port_stats\nORDER BY\n  port_rank\nLIMIT 100",
+    "difficulty": "medium",
+    "difficulty_tags": [
+      "misnaming",
+      "column_mismatch",
+      "vertical_table_mismatch",
+      "missing_computation",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "Registered_Ships",
+      "registered_ships_01",
+      "Registered_Ships_Details",
+      "REGISTERED_SHIPS_DETAILS_01",
+      "RegisteredShips",
+      "RegisteredShips_01",
+      "RegisteredShips_02"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT DISTINCT\n  reference_type,\n  reference_name,\n  reference_description\nFROM \"references\"\nWHERE\n  reference_type IN ('engine layout', 'wheel arrangement')\n  AND NOT reference_name IS NULL\n  AND NOT reference_description IS NULL\nORDER BY\n  reference_type,\n  reference_name",
+    "golden_query": "WITH engine_layouts AS (\n  SELECT DISTINCT\n    ENGINE_TYPE AS reference_name,\n    ENGINE_DESCRIPTION AS reference_description\n  FROM AIRCRAFT_ENGINE_CONFIGURATIONS\n  WHERE\n    NOT ENGINE_TYPE IS NULL AND NOT ENGINE_DESCRIPTION IS NULL\n), wheel_arrangements AS (\n  SELECT\n    Wheel_Arrangement_Label AS reference_name,\n    Wheel_Arrangement_Description AS reference_description\n  FROM Locomotive_Wheel_Arrangements\n  WHERE\n    NOT Wheel_Arrangement_Label IS NULL AND NOT Wheel_Arrangement_Description IS NULL\n  UNION\n  SELECT\n    WheelArrangementCode AS reference_name,\n    WheelArrangementDescription AS reference_description\n  FROM LocomotiveWheelArrangements\n  WHERE\n    NOT WheelArrangementCode IS NULL AND NOT WheelArrangementDescription IS NULL\n  UNION\n  SELECT\n    WheelArrangementLabel AS reference_name,\n    WheelArrangementDescription AS reference_description\n  FROM MalletLocomotiveWheelArrangements\n  WHERE\n    NOT WheelArrangementLabel IS NULL AND NOT WheelArrangementDescription IS NULL\n)\nSELECT\n  'engine layout' AS reference_type,\n  reference_name,\n  reference_description\nFROM engine_layouts\nUNION ALL\nSELECT\n  'wheel arrangement' AS reference_type,\n  reference_name,\n  reference_description\nFROM wheel_arrangements\nORDER BY\n  reference_type,\n  reference_name",
+    "difficulty": "easy",
+    "difficulty_tags": [
+      "misnaming",
+      "vertical_table_mismatch"
+    ],
+    "required_tables": [
+      "AIRCRAFT_ENGINE_CONFIGURATIONS",
+      "Locomotive_Wheel_Arrangements",
+      "LocomotiveWheelArrangements",
+      "MalletLocomotiveWheelArrangements"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  railway_line,\n  country,\n  line_type,\n  opening_year,\n  current_usage_status\nFROM railway_lines\nWHERE\n  opening_year < 1920 AND NOT current_usage_status IS NULL\nORDER BY\n  opening_year ASC,\n  railway_line ASC,\n  line_type ASC,\n  current_usage_status ASC\nLIMIT 100",
+    "golden_query": "WITH all_lines AS (\n  SELECT\n    LineName AS line_name,\n    Country AS country,\n    CAST(NULL AS TEXT) AS line_type,\n    OfficialOpeningDate AS opening_raw,\n    UsageStatus AS usage_status\n  FROM JapaneseRailwayLines\n  UNION ALL\n  SELECT\n    LineName AS line_name,\n    CountryOfOperation AS country,\n    LineType AS line_type,\n    OfficialOpeningDate AS opening_raw,\n    CurrentState AS usage_status\n  FROM RailwayLine\n  UNION ALL\n  SELECT\n    Line_Name AS line_name,\n    Country AS country,\n    Line_Instance AS line_type,\n    Official_Opening_Date AS opening_raw,\n    Usage_Status AS usage_status\n  FROM Connects_With\n  UNION ALL\n  SELECT\n    ServiceName AS line_name,\n    Country AS country,\n    ServiceType AS line_type,\n    ServiceInceptionDate AS opening_raw,\n    ServiceStatus AS usage_status\n  FROM RailServiceRoutes\n  UNION ALL\n  SELECT\n    ServiceName AS line_name,\n    Country AS country,\n    ServiceType AS line_type,\n    COALESCE(OfficialOpeningDate, InceptionDate) AS opening_raw,\n    CurrentStatus AS usage_status\n  FROM RailwayServiceItinerary\n), prepared AS (\n  SELECT\n    line_name,\n    country,\n    line_type,\n    TRY_CAST(REGEXP_EXTRACT(opening_raw, '([0-9]{4})', 1) AS INT) AS opening_year,\n    usage_status\n  FROM all_lines\n)\nSELECT DISTINCT\n  line_name AS railway_line,\n  country,\n  line_type,\n  opening_year,\n  usage_status AS current_usage_status\nFROM prepared\nWHERE\n  NOT usage_status IS NULL AND opening_year < 1920\nORDER BY\n  opening_year,\n  railway_line,\n  line_type,\n  current_usage_status\nLIMIT 100",
+    "difficulty": "medium",
+    "difficulty_tags": [
+      "misnaming",
+      "column_mismatch",
+      "vertical_table_mismatch",
+      "missing_computation",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "Connects_With",
+      "JapaneseRailwayLines",
+      "RailServiceRoutes",
+      "RailwayLine",
+      "RailwayServiceItinerary"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  event_name,\n  event_type,\n  event_date,\n  location,\n  participant\nFROM events\nWHERE\n  is_transport_related = TRUE\n  AND NOT event_type IS NULL\n  AND NOT event_date IS NULL\n  AND NOT location IS NULL\n  AND NOT participant IS NULL\nORDER BY\n  event_date\nLIMIT 100",
+    "golden_query": "WITH all_events AS (\n  SELECT\n    EventLabel AS event_name,\n    EventInstance AS event_type,\n    EventDate AS event_date,\n    EventLocation AS event_location,\n    EventParticipant AS participant\n  FROM HistoricalAirportEvents\n  UNION ALL\n  SELECT\n    Event_Name AS event_name,\n    Event_Type AS event_type,\n    COALESCE(Event_Date, Event_Start_Date) AS event_date,\n    Event_Location AS event_location,\n    Involved_Participant AS participant\n  FROM Historical_Transport_Events\n  UNION ALL\n  SELECT\n    EventName AS event_name,\n    EventType AS event_type,\n    COALESCE(EventDate, EventStartDate) AS event_date,\n    EventLocation AS event_location,\n    EventParticipant AS participant\n  FROM PublicTransportEvent\n  UNION ALL\n  SELECT\n    Event_Name AS event_name,\n    Event_Type AS event_type,\n    COALESCE(Event_Start_Date, Event_Year) AS event_date,\n    Venue AS event_location,\n    Key_Participant AS participant\n  FROM Global_Rail_Transport_Events\n  UNION ALL\n  SELECT\n    EventName AS event_name,\n    EventType AS event_type,\n    EventStartTime AS event_date,\n    EventLocation AS event_location,\n    NotableParticipant AS participant\n  FROM PublicTransportEvent_01\n)\nSELECT DISTINCT\n  event_name AS event_name,\n  event_type AS event_type,\n  event_date AS event_date,\n  event_location AS location,\n  participant AS participant\nFROM all_events\nWHERE\n  NOT event_name IS NULL\n  AND NOT event_type IS NULL\n  AND NOT event_date IS NULL\n  AND NOT event_location IS NULL\n  AND NOT participant IS NULL\nORDER BY\n  event_date\nLIMIT 100",
+    "difficulty": "medium",
+    "difficulty_tags": [
+      "misnaming",
+      "column_mismatch",
+      "vertical_table_mismatch",
+      "missing_computation"
+    ],
+    "required_tables": [
+      "Global_Rail_Transport_Events",
+      "Historical_Transport_Events",
+      "HistoricalAirportEvents",
+      "PublicTransportEvent",
+      "PublicTransportEvent_01"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  parent_organization,\n  subsidiary_country,\n  COUNT(*) AS subsidiary_count\nFROM matched_subsidiaries\nWHERE\n  NOT parent_organization IS NULL AND NOT subsidiary_country IS NULL\nGROUP BY\n  parent_organization,\n  subsidiary_country\nORDER BY\n  parent_organization,\n  subsidiary_country",
+    "golden_query": "WITH parent_links AS (\n  SELECT DISTINCT\n    parent_name,\n    subsidiary_name\n  FROM (\n    SELECT\n      EntityName AS parent_name,\n      SubsidiaryDepartment AS subsidiary_name\n    FROM ParentCompany\n    UNION ALL\n    SELECT\n      Airline_Name AS parent_name,\n      Subsidiary_Airlines AS subsidiary_name\n    FROM Airline_Parent_Company\n    UNION ALL\n    SELECT\n      ENTITY_NAME AS parent_name,\n      SUBSIDIARY_DEPARTMENT AS subsidiary_name\n    FROM PARENT_COMPANY\n    UNION ALL\n    SELECT\n      Airline_Name AS parent_name,\n      Subsidiary_Airlines AS subsidiary_name\n    FROM Airline_Operations_01\n    UNION ALL\n    SELECT\n      Company_Name AS parent_name,\n      Subsidiary AS subsidiary_name\n    FROM Transport_Company_Parent_Organizations\n  ) AS p\n  WHERE\n    NOT parent_name IS NULL AND NOT subsidiary_name IS NULL\n), subsidiary_locations AS (\n  SELECT DISTINCT\n    subsidiary_name,\n    country\n  FROM (\n    SELECT\n      INSTITUTION_NAME AS subsidiary_name,\n      COUNTRY AS country\n    FROM SUBSIDIARIES\n    UNION ALL\n    SELECT\n      TerminalName AS subsidiary_name,\n      Country AS country\n    FROM Subsidiary\n    UNION ALL\n    SELECT\n      INSTITUTION_NAME AS subsidiary_name,\n      COUNTRY AS country\n    FROM SUBSIDIARY_01\n  ) AS s\n  WHERE\n    NOT subsidiary_name IS NULL AND NOT country IS NULL\n), matched_subsidiaries AS (\n  SELECT DISTINCT\n    p.parent_name,\n    s.subsidiary_name,\n    s.country\n  FROM parent_links AS p\n  JOIN subsidiary_locations AS s\n    ON p.subsidiary_name = s.subsidiary_name\n)\nSELECT\n  parent_name AS parent_organization,\n  country AS subsidiary_country,\n  COUNT(DISTINCT subsidiary_name) AS subsidiary_count\nFROM matched_subsidiaries\nGROUP BY\n  1,\n  2\nORDER BY\n  1,\n  2",
+    "difficulty": "medium",
+    "difficulty_tags": [
+      "misnaming",
+      "horizontal_table_mismatch",
+      "vertical_table_mismatch",
+      "missing_computation"
+    ],
+    "required_tables": [
+      "Airline_Operations_01",
+      "Airline_Parent_Company",
+      "PARENT_COMPANY",
+      "ParentCompany",
+      "SUBSIDIARIES",
+      "Subsidiary",
+      "SUBSIDIARY_01",
+      "Transport_Company_Parent_Organizations"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  continent_name,\n  population,\n  area_sq_km,\n  ROUND(population * 1.0 / area_sq_km, 2) AS population_density_per_sq_km\nFROM continents\nWHERE\n  NOT population IS NULL AND NOT area_sq_km IS NULL\nORDER BY\n  population DESC",
+    "golden_query": "WITH all_continents AS (\n  SELECT\n    RegionName AS continent_name,\n    RegionType AS entity_type,\n    CAST(AreaSqKm AS DOUBLE) AS area_sq_km,\n    CAST(PopulationEstimate AS DOUBLE) AS population\n  FROM Continent\n  UNION ALL\n  SELECT\n    Continent_Name AS continent_name,\n    Instance_Type AS entity_type,\n    CAST(Continent_Area AS DOUBLE) AS area_sq_km,\n    CAST(Continent_Population AS DOUBLE) AS population\n  FROM Continental_Entities\n  UNION ALL\n  SELECT\n    Continent_Name AS continent_name,\n    Instance_Type AS entity_type,\n    CAST(Total_Area AS DOUBLE) AS area_sq_km,\n    CAST(Population_Estimate AS DOUBLE) AS population\n  FROM Continental_Data\n), deduplicated AS (\n  SELECT\n    continent_name,\n    MAX(area_sq_km) AS area_sq_km,\n    MAX(population) AS population\n  FROM all_continents\n  WHERE\n    entity_type = 'continent' AND NOT area_sq_km IS NULL AND NOT population IS NULL\n  GROUP BY\n    continent_name\n)\nSELECT\n  continent_name,\n  CAST(population AS BIGINT) AS population,\n  CAST(area_sq_km AS BIGINT) AS area_sq_km,\n  ROUND(population / area_sq_km, 2) AS population_density_per_sq_km\nFROM deduplicated\nORDER BY\n  population DESC",
+    "difficulty": "easy",
+    "difficulty_tags": [
+      "misnaming",
+      "vertical_table_mismatch",
+      "incorrect_filter_condition",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "Continent",
+      "Continental_Data",
+      "Continental_Entities"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  airline_name,\n  country,\n  official_website,\n  social_media_followers\nFROM airlines\nWHERE\n  NOT official_website IS NULL AND NOT social_media_followers IS NULL\nORDER BY\n  social_media_followers DESC,\n  airline_name",
+    "golden_query": "WITH all_airlines AS (\n  SELECT\n    AirlineName AS airline_name,\n    CountryOfOrigin AS country,\n    WebsiteUrl AS official_website,\n    CAST(NULL AS DOUBLE) AS social_media_followers,\n    EntityType AS entity_type\n  FROM AirlineFleetAndOperations\n  UNION ALL\n  SELECT\n    Airline_Name AS airline_name,\n    Country_Of_Origin AS country,\n    Website_Url AS official_website,\n    Social_Media_Followers AS social_media_followers,\n    Entity_Type AS entity_type\n  FROM Airline_Operators\n  UNION ALL\n  SELECT\n    AirlineName AS airline_name,\n    CountryOfOrigin AS country,\n    OfficialWebsite AS official_website,\n    CAST(NULL AS DOUBLE) AS social_media_followers,\n    EntityType AS entity_type\n  FROM AirlinesOperatingAirbusA300\n  UNION ALL\n  SELECT\n    Airline_Name AS airline_name,\n    Country_Of_Origin AS country,\n    Official_Website AS official_website,\n    Social_Media_Followers AS social_media_followers,\n    Entity_Type AS entity_type\n  FROM Airline_Operations_01\n  UNION ALL\n  SELECT\n    AirlineName AS airline_name,\n    CountryOfOrigin AS country,\n    OfficialWebsite AS official_website,\n    CAST(NULL AS DOUBLE) AS social_media_followers,\n    EntityType AS entity_type\n  FROM AirlineOperationsAndHistory\n  UNION ALL\n  SELECT\n    AIRLINE_NAME AS airline_name,\n    COUNTRY_OF_ORIGIN AS country,\n    OFFICIAL_WEBSITE AS official_website,\n    SOCIAL_MEDIA_FOLLOWERS AS social_media_followers,\n    ENTITY_TYPE AS entity_type\n  FROM AIRLINE_OPERATIONS\n  UNION ALL\n  SELECT\n    AirlineName AS airline_name,\n    CountryOfOrigin AS country,\n    OfficialWebsite AS official_website,\n    SocialMediaFollowers AS social_media_followers,\n    EntityType AS entity_type\n  FROM AirlineOperations\n  UNION ALL\n  SELECT\n    Airline_Name AS airline_name,\n    Country_Of_Origin AS country,\n    Official_Website AS official_website,\n    Social_Media_Followers AS social_media_followers,\n    Airline_Type AS entity_type\n  FROM Airline_Parent_Company\n), deduped_airlines AS (\n  SELECT\n    airline_name,\n    MAX(country) AS country,\n    MAX(official_website) AS official_website,\n    MAX(social_media_followers) AS social_media_followers\n  FROM all_airlines\n  WHERE\n    NOT airline_name IS NULL\n    AND NOT entity_type IS NULL\n    AND LOWER(entity_type) LIKE '%airline%'\n  GROUP BY\n    airline_name\n)\nSELECT\n  airline_name AS airline_name,\n  country AS country,\n  official_website AS official_website,\n  social_media_followers AS social_media_followers\nFROM deduped_airlines\nWHERE\n  NOT official_website IS NULL AND NOT social_media_followers IS NULL\nORDER BY\n  social_media_followers DESC,\n  airline_name",
+    "difficulty": "medium",
+    "difficulty_tags": [
+      "misnaming",
+      "vertical_table_mismatch",
+      "incorrect_filter_condition",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "AIRLINE_OPERATIONS",
+      "Airline_Operations_01",
+      "Airline_Operators",
+      "Airline_Parent_Company",
+      "AirlineFleetAndOperations",
+      "AirlineOperations",
+      "AirlineOperationsAndHistory",
+      "AirlinesOperatingAirbusA300"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  c.country_name AS country,\n  COUNT(DISTINCT wb.water_body_id) AS water_body_count,\n  COUNT(DISTINCT hp.home_port_id) AS home_port_count\nFROM countries AS c\nJOIN water_bodies AS wb\n  ON wb.country_id = c.country_id\nJOIN home_ports AS hp\n  ON hp.country_id = c.country_id\nWHERE\n  NOT c.country_name IS NULL\nGROUP BY\n  c.country_name\nORDER BY\n  c.country_name",
+    "golden_query": "WITH countries AS (\n  SELECT DISTINCT\n    Country_Name AS country\n  FROM Country_Profiles\n  WHERE\n    NOT Country_Name IS NULL\n  UNION\n  SELECT DISTINCT\n    COUNTRY_NAME AS country\n  FROM REGIONAL_COUNTRY_PROFILE\n  WHERE\n    NOT COUNTRY_NAME IS NULL\n  UNION\n  SELECT DISTINCT\n    country_name AS country\n  FROM country_profile\n  WHERE\n    NOT country_name IS NULL\n  UNION\n  SELECT DISTINCT\n    Country_Name AS country\n  FROM Country_Information\n  WHERE\n    NOT Country_Name IS NULL\n  UNION\n  SELECT DISTINCT\n    Country_Name AS country\n  FROM Country_Information_01\n  WHERE\n    NOT Country_Name IS NULL\n), water_body_country_pairs AS (\n  SELECT DISTINCT\n    water_body_name AS water_body,\n    country\n  FROM ferry_port_water_bodies\n  WHERE\n    NOT water_body_name IS NULL AND NOT country IS NULL\n  UNION\n  SELECT DISTINCT\n    water_body_name AS water_body,\n    basin_country AS country\n  FROM ferry_port_water_bodies\n  WHERE\n    NOT water_body_name IS NULL AND NOT basin_country IS NULL\n  UNION\n  SELECT DISTINCT\n    Water_Body_Name AS water_body,\n    Bordering_Country AS country\n  FROM Global_Water_Bodies\n  WHERE\n    NOT Water_Body_Name IS NULL AND NOT Bordering_Country IS NULL\n  UNION\n  SELECT DISTINCT\n    Water_Body_Name AS water_body,\n    Basin_Country AS country\n  FROM Global_Water_Bodies\n  WHERE\n    NOT Water_Body_Name IS NULL AND NOT Basin_Country IS NULL\n  UNION\n  SELECT DISTINCT\n    river_name AS water_body,\n    country_name AS country\n  FROM european_waterways\n  WHERE\n    NOT river_name IS NULL AND NOT country_name IS NULL\n), home_port_country_pairs AS (\n  SELECT DISTINCT\n    PortName AS home_port,\n    Country AS country\n  FROM SwedishHeritageShipHomePorts\n  WHERE\n    NOT PortName IS NULL AND NOT Country IS NULL\n  UNION\n  SELECT DISTINCT\n    PORT_NAME AS home_port,\n    COUNTRY AS country\n  FROM LIFEBOAT_HOME_PORT_REGISTRY\n  WHERE\n    NOT PORT_NAME IS NULL AND NOT COUNTRY IS NULL\n), water_body_counts AS (\n  SELECT\n    country,\n    COUNT(DISTINCT water_body) AS water_body_count\n  FROM water_body_country_pairs\n  GROUP BY\n    country\n), home_port_counts AS (\n  SELECT\n    country,\n    COUNT(DISTINCT home_port) AS home_port_count\n  FROM home_port_country_pairs\n  GROUP BY\n    country\n)\nSELECT\n  c.country AS country,\n  w.water_body_count AS water_body_count,\n  h.home_port_count AS home_port_count\nFROM countries AS c\nJOIN water_body_counts AS w\n  ON c.country = w.country\nJOIN home_port_counts AS h\n  ON c.country = h.country\nORDER BY\n  c.country",
+    "difficulty": "hard",
+    "difficulty_tags": [
+      "misnaming",
+      "column_mismatch",
+      "vertical_table_mismatch"
+    ],
+    "required_tables": [
+      "Country_Information",
+      "Country_Information_01",
+      "country_profile",
+      "Country_Profiles",
+      "european_waterways",
+      "ferry_port_water_bodies",
+      "Global_Water_Bodies",
+      "LIFEBOAT_HOME_PORT_REGISTRY",
+      "REGIONAL_COUNTRY_PROFILE",
+      "SwedishHeritageShipHomePorts"
+    ],
+    "ignore_row_order": false
+  },
+  {
+    "idealistic_query": "SELECT\n  crossing_name,\n  country,\n  opening_year,\n  crossed_feature,\n  crossing_type\nFROM crossings\nWHERE\n  NOT opening_year IS NULL\nORDER BY\n  country,\n  opening_year,\n  crossing_name",
+    "golden_query": "WITH all_crossings AS (\n  SELECT\n    BridgeName AS crossing_name,\n    Country AS country,\n    COALESCE(\n      TRY_CAST(NULLIF(REGEXP_EXTRACT(OfficialOpeningDate, '([0-9]{4})', 1), '') AS INT),\n      TRY_CAST(NULLIF(REGEXP_EXTRACT(InceptionDate, '([0-9]{4})', 1), '') AS INT)\n    ) AS opening_year,\n    WaterwayCrossed AS crossed_feature,\n    BridgeType AS crossing_type\n  FROM BridgesAndCrossings\n  UNION ALL\n  SELECT\n    BRIDGE_NAME AS crossing_name,\n    COUNTRY AS country,\n    TRY_CAST(YEAR_OF_COMPLETION AS INT) AS opening_year,\n    RIVER_CROSSED AS crossed_feature,\n    BRIDGE_TYPE AS crossing_type\n  FROM BRUNEL_BRIDGES\n)\nSELECT DISTINCT\n  crossing_name AS crossing_name,\n  country AS country,\n  opening_year AS opening_year,\n  crossed_feature AS crossed_feature,\n  crossing_type AS crossing_type\nFROM all_crossings\nWHERE\n  NOT opening_year IS NULL\nORDER BY\n  country,\n  opening_year,\n  crossing_name",
+    "difficulty": "easy",
+    "difficulty_tags": [
+      "misnaming",
+      "column_mismatch",
+      "vertical_table_mismatch",
+      "missing_computation",
+      "noisy_data"
+    ],
+    "required_tables": [
+      "BridgesAndCrossings",
+      "BRUNEL_BRIDGES"
+    ],
+    "ignore_row_order": false
+  }
+]

@@ -1,0 +1,6 @@
+/data
+/outputs
+/multirun
+/venv
+**/__pycache__/
+/llm_cache
