@@ -29,3 +29,5 @@ export PYTHONPATH=${PYTHONPATH}:./
 For now, we publish only the development set of IdealisticSQLBench to avoid test set leakage:
 
 `data/datasets/idealisticsqlbench-dev/`
+
+Please reach out for the test set.
