@@ -24,6 +24,14 @@ pip install -r requirements.txt
 export PYTHONPATH=${PYTHONPATH}:./
 ```
 
+## Structure and Experiments
+
+The implementation of SQLake as well as other library code (e.g., for the benchmark) live in `lib/`.
+
+Scripts for experiments and benchmark creation live in `scripts/`.
+
+The shell commands to create the benchmarks and execute the experiments are in `run.sh`.
+
 ## IdealisticSQLBench Dataset
 
 For now, we publish only the development set of IdealisticSQLBench to avoid test set leakage:
